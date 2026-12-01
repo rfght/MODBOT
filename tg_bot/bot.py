@@ -27,7 +27,7 @@ from aiogram.types import (
 from aiogram.exceptions import TelegramBadRequest
 
 from texts import LOCALES, ACHIEVEMENTS
-from events import EVENT_NAME, EVENT_CURRENCY, EVENT_REWARDS, END_DATE, get_tokens_for_battle
+from events import event_router, get_tokens_for_battle, EVENT_CURRENCY
 
 load_dotenv()
 
@@ -61,6 +61,9 @@ logger = logging.getLogger(__name__)
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
+
+# ПОДКЛЮЧАЕМ РОУТЕР ИВЕНТА
+dp.include_router(event_router)
 
 FILE_IDS_PATH = "file_ids.json"
 FILE_IDS = {}
@@ -117,7 +120,7 @@ def default_user_data():
         "achievements": [], "registered": datetime.now().strftime("%Y-%m-%d"), "appeal_pending": False,
         "tanks": ["FV215B 183"], "selected_tank": "FV215B 183", "battles": 0, "wins": 0, "losses": 0,
         "friends": [], "friend_requests": [], "last_anim_msg": None, "containers": 0,
-        "event_tokens": 0, "event_claimed": [] # Токены ивента и список забранных ID наград
+        "event_tokens": 0, "event_claimed": []
     }
 
 def get_rank_info(rank_id: int): return RANKS.get(rank_id, RANKS[1])
@@ -361,109 +364,6 @@ async def cb_back_to_profile(callback: CallbackQuery, state: FSMContext):
     text = await generate_profile_text(uid)
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=get_profile_kb(uid))
 
-
-# --- ИВЕНТ ---
-@dp.callback_query(F.data == "event_menu")
-async def cb_event_menu(callback: CallbackQuery, state: FSMContext):
-    await state.clear()
-    uid = str(callback.from_user.id)
-    data = USERS.get(uid, default_user_data())
-    
-    # Формируем цепочку наград
-    chain_text = "<b>Цепочка наград:</b>\n"
-    for i, reward in enumerate(EVENT_REWARDS):
-        is_claimed = reward["id"] in data.get("event_claimed", [])
-        prefix = "✅" if is_claimed else "▫️"
-        chain_text += f"{prefix} {i+1}. {reward['name']} (нужно {reward['cost']} жетонов)\n"
-        if i < len(EVENT_REWARDS) - 1:
-            chain_text += "⬇️\n"
-            
-    tokens = data.get("event_tokens", 0)
-    
-    # Проверка: можно ли забрать награды
-    # Если накоплено >= 255, то можно забрать всё до конца
-    can_claim_all = tokens >= sum(r["cost"] for r in EVENT_REWARDS[:-1])
-    
-    kb = InlineKeyboardMarkup(inline_keyboard=[])
-    
-    if can_claim_all:
-        kb.inline_keyboard.append([InlineKeyboardButton(text="🏆 Забрать ВСЁ", callback_data="event_claim_all")])
-    else:
-        # Проверяем, сколько наград можно забрать по порядку
-        claimed = data.get("event_claimed", [])
-        available_to_claim = []
-        accumulated_cost = 0
-        
-        for reward in EVENT_REWARDS:
-            if reward["id"] not in claimed:
-                if tokens >= (accumulated_cost + reward["cost"]):
-                    accumulated_cost += reward["cost"]
-                    available_to_claim.append(reward["id"])
-                else:
-                    break
-        
-        if available_to_claim:
-            kb.inline_keyboard.append([InlineKeyboardButton(text=f"Забрать №{available_to_claim[0]}", callback_data=f"event_claim_{available_to_claim[0]}")])
-            if len(available_to_claim) > 1:
-                kb.inline_keyboard.append([InlineKeyboardButton(text=f"Забрать №{available_to_claim[0]}-{available_to_claim[-1]}", callback_data="event_claim_all")])
-
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_profile")])
-    
-    time_left = END_DATE - datetime.now()
-    days_left = max(0, time_left.days)
-    
-    text = (
-        f"🎉 <b>{EVENT_NAME}</b>\n\n"
-        f"До конца ивента: {days_left} дней\n"
-        f"Твои {EVENT_CURRENCY}: <b>{tokens}</b>\n\n"
-        f"{chain_text}\n"
-        f"<i>За победу в бою ты получаешь от 1 до 3 {EVENT_CURRENCY}, за поражение 0-1 (зависит от твоего урона).</i>"
-    )
-    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
-    await callback.answer()
-
-@dp.callback_query(F.data.startswith("event_claim_"))
-async def cb_event_claim(callback: CallbackQuery):
-    uid = str(callback.from_user.id)
-    data = USERS.get(uid, default_user_data())
-    target_id = callback.data.replace("event_claim_", "")
-    
-    if target_id == "all":
-        # Забираем все, на которые хватает
-        claimed = data.get("event_claimed", [])
-        tokens = data.get("event_tokens", 0)
-        accumulated_cost = 0
-        for reward in EVENT_REWARDS:
-            if reward["id"] not in claimed:
-                if tokens >= (accumulated_cost + reward["cost"]):
-                    accumulated_cost += reward["cost"]
-                    data["event_claimed"].append(reward["id"])
-                    # Выдаем награду
-                    if reward["type"] == "xp":
-                        add_xp(uid, reward["value"])
-                    elif reward["type"] == "tank":
-                        data.setdefault("tanks", []).append(reward["value"])
-                        save_users()
-                else:
-                    break
-        data["event_tokens"] = max(0, tokens - accumulated_cost)
-        save_users()
-        await callback.answer("Все доступные награды получены!", show_alert=True)
-    else:
-        target_id = int(target_id)
-        for reward in EVENT_REWARDS:
-            if reward["id"] == target_id and target_id not in data.get("event_claimed", []):
-                if data.get("event_tokens", 0) >= reward["cost"]:
-                    data["event_tokens"] -= reward["cost"]
-                    data["event_claimed"].append(reward["id"])
-                    if reward["type"] == "xp":
-                        add_xp(uid, reward["value"])
-                    elif reward["type"] == "tank":
-                        data.setdefault("tanks", []).append(reward["value"])
-                        save_users()
-                    await callback.answer(f"Награда {reward['name']} получена!", show_alert=True)
-                break
-    await cb_event_menu(callback, FSMContext(storage=dp.storage, key=None, chat_id=None, user_id=None))
 
 # --- ДРУЗЬЯ ---
 @dp.callback_query(F.data == "friends_menu")
@@ -978,7 +878,7 @@ async def cb_pvp_target(callback: CallbackQuery):
             xp_reward = random.randint(50, 100)
             add_xp(winner, xp_reward)
             USERS[winner]["wins"] += 1; USERS[winner]["battles"] += 1
-            USERS[winner]["event_tokens"] += get_tokens_for_battle(True, 1500) # Примерно
+            USERS[winner]["event_tokens"] += get_tokens_for_battle(True, 1500)
             unlock_achievement(winner, "first_win")
             text += f"\n\n🏆 <b>Победитель: {get_display_name(winner)}!</b>\n💰 +{xp_reward} XP\n🎫 +{get_tokens_for_battle(True, 1500)} Жетонов"
             save_users()
@@ -1409,7 +1309,6 @@ async def cmd_mystatus(message: Message):
 
 @dp.message(Command("testevent"))
 async def cmd_test_event(message: Message):
-    """Команда для начисления ивентовой валюты (только для админа)"""
     if message.from_user.id not in ADMIN_IDS: return
     uid = str(message.from_user.id)
     if uid not in USERS: USERS[uid] = default_user_data()
