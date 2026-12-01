@@ -12,12 +12,12 @@ END_DATE = START_DATE + datetime.timedelta(days=25)
 
 # Цепочка наград (идут строго по порядку)
 EVENT_REWARDS = [
-    {"id": 1, "name": "2 000 XP", "cost": 20, "type": "xp", "value": 2000},
+    {"id": 1, "name": "200 XP", "cost": 20, "type": "xp", "value": 2000},
     {"id": 2, "name": "Контейнер (шанс танка)", "cost": 35, "type": "container", "value": "premium"},
-    {"id": 3, "name": "3 000 XP", "cost": 45, "type": "xp", "value": 3000},
+    {"id": 3, "name": "356 XP", "cost": 45, "type": "xp", "value": 3000},
     {"id": 4, "name": "Контейнер (шанс танка)", "cost": 55, "type": "container", "value": "premium"},
-    {"id": 5, "name": "5 000 XP", "cost": 100, "type": "xp", "value": 5000},
-    {"id": 6, "name": "Pz.Kpfw. VII", "cost": 0, "type": "tank", "value": "Pz.Kpfw. VII"},
+    {"id": 5, "name": "760 XP", "cost": 100, "type": "xp", "value": 5000},
+    {"id": 6, "name": "Pz.Kpfw. VII", "cost": 150, "type": "tank", "value": "Pz.Kpfw. VII"},
 ]
 
 
