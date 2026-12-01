@@ -30,7 +30,7 @@ def get_tokens_for_battle(win: bool, damage: int) -> int:
         return 0
 
 # --- РОУТЕР ИВЕНТА ---
-event_router = Router()
+event_router
 
 @event_router.callback_query(F.data == "event_menu")
 async def cb_event_menu(callback: CallbackQuery):
