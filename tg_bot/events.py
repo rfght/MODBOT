@@ -1,217 +1,224 @@
 import datetime
+import random
 from aiogram import Router, F
+from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
-# --- НАСТРОЙКИ ИВЕНТА (меняешь только здесь) ---
+# --- НАСТРОЙКИ ИВЕНТА ---
 EVENT_NAME = "Операция «Наследие»"
 EVENT_CURRENCY = "Жетоны Наследия"
 
-# Фиксированные даты ивента (не сбрасываются при перезапуске бота)
-START_DATE = datetime.datetime(2026, 12, 1, 0, 0, 0)
+START_DATE = datetime.datetime.now()
 END_DATE = START_DATE + datetime.timedelta(days=25)
 
-# Цепочка наград (идут строго по порядку)
+# Цепочка наград. Главная награда (танк) стоит 250 жетонов.
 EVENT_REWARDS = [
-    {"id": 1, "name": "200 XP", "cost": 20, "type": "xp", "value": 2000},
-    {"id": 2, "name": "Контейнер (шанс танка)", "cost": 35, "type": "container", "value": "premium"},
-    {"id": 3, "name": "356 XP", "cost": 45, "type": "xp", "value": 3000},
-    {"id": 4, "name": "Контейнер (шанс танка)", "cost": 55, "type": "container", "value": "premium"},
-    {"id": 5, "name": "760 XP", "cost": 100, "type": "xp", "value": 5000},
-    {"id": 6, "name": "Pz.Kpfw. VII", "cost": 150, "type": "tank", "value": "Pz.Kpfw. VII"},
+    {"id": 1, "name": "2000 XP", "cost": 20, "type": "xp", "value": 2000},
+    {"id": 2, "name": "Контейнер «Премиум»", "cost": 35, "type": "container", "value": "premium"},
+    {"id": 3, "name": "3000 XP", "cost": 45, "type": "xp", "value": 3000},
+    {"id": 4, "name": "Контейнер «Премиум»", "cost": 55, "type": "container", "value": "premium"},
+    {"id": 5, "name": "5000 XP", "cost": 100, "type": "xp", "value": 5000},
+    {"id": 6, "name": "Pz.Kpfw. VII", "cost": 250, "type": "tank", "value": "Pz.Kpfw. VII"}
 ]
 
+# Сумма всех наград (для прогресс-бара)
+TOTAL_COST = sum(r["cost"] for r in EVENT_REWARDS)
 
 # --- НАГРАДЫ ЗА БОЙ ---
 def get_tokens_for_battle(win: bool, damage: int) -> int:
     if win:
-        if damage > 1000:
-            return 3
-        if damage > 500:
-            return 2
-        return 1
-    if damage > 1000:
-        return 1
-    return 0
-
-
-def _progress_bar(current: int, total: int, length: int = 10) -> str:
-    if total <= 0:
-        return "🟩" * length
-    ratio = max(0.0, min(1.0, current / total))
-    filled = round(ratio * length)
-    return "🟩" * filled + "⬜" * (length - filled)
-
-
-def _format_time_left(now: datetime.datetime) -> str:
-    if now >= END_DATE:
-        return "завершён"
-    delta = END_DATE - now
-    days = delta.days
-    hours = delta.seconds // 3600
-    if days > 0:
-        return f"{days} д. {hours} ч."
-    return f"{hours} ч."
-
-
-def _grant_reward(uid: str, data: dict, reward: dict, add_xp) -> str:
-    reward_type = reward.get("type")
-    value = reward.get("value")
-
-    if reward_type == "xp":
-        add_xp(uid, value)
-        return f"+{value} XP"
-    if reward_type == "tank":
-        tanks = data.setdefault("tanks", [])
-        tanks.append(value)
-        return f"танк {value}"
-    if reward_type == "container":
-        containers = data.setdefault("containers", [])
-        containers.append(value)
-        return f"контейнер ({value})"
-
-    return reward.get("name", "награда")
-
-
-def _build_event_keyboard(claimed: list[int], tokens: int) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-
-    next_reward = None
-    for reward in EVENT_REWARDS:
-        if reward["id"] not in claimed:
-            next_reward = reward
-            break
-
-    if next_reward is not None:
-        cost = int(next_reward.get("cost", 0))
-        if tokens >= cost:
-            rows.append([
-                InlineKeyboardButton(
-                    text=f"🎁 Забрать №{next_reward['id']}: {next_reward['name']} ({cost} жетонов)",
-                    callback_data=f"event_claim_{next_reward['id']}",
-                )
-            ])
-        else:
-            need = cost - tokens
-            rows.append([
-                InlineKeyboardButton(
-                    text=f"🔒 Нужно ещё {need} жетонов для №{next_reward['id']}",
-                    callback_data="event_noop",
-                )
-            ])
-
-    rows.append([
-        InlineKeyboardButton(text="🔄 Обновить", callback_data="event_menu"),
-        InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_profile"),
-    ])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
+        if damage > 1000: return 3
+        elif damage > 500: return 2
+        else: return 1
+    else:
+        if damage > 1000: return 1
+        return 0
 
 # --- РОУТЕР ИВЕНТА ---
-event_router = Router(name="events")
+event_router = Router()
 
+# --- КОМАНДЫ АДМИНА (ДЛЯ ТЕСТА) ---
+@event_router.message(Command("testevent"))
+async def cmd_test_event(message):
+    from bot import USERS, save_users, ADMIN_IDS
+    if message.from_user.id not in ADMIN_IDS:
+        return
+        
+    args = message.text.split()
+    amount = 255  # По умолчанию
+    
+    if len(args) > 1:
+        try:
+            amount = int(args[1])
+        except ValueError:
+            await message.answer("❌ Использование: `/testevent <количество>` (например: `/testevent 100`)", parse_mode="Markdown")
+            return
+            
+    uid = str(message.from_user.id)
+    if uid not in USERS:
+        await message.answer("Ты не зарегистрирован в боте.")
+        return
+        
+    USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
+    save_users()
+    await message.answer(f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nТвой баланс: <b>{USERS[uid]['event_tokens']}</b>", parse_mode="HTML")
 
-@event_router.callback_query(F.data == "event_noop")
-async def cb_event_noop(callback: CallbackQuery):
-    await callback.answer("Копи жетоны в боях, чтобы открыть следующую награду!", show_alert=False)
+@event_router.message(Command("reset_event"))
+async def cmd_reset_event(message):
+    from bot import USERS, save_users, ADMIN_IDS
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    uid = str(message.from_user.id)
+    if uid in USERS:
+        USERS[uid]["event_tokens"] = 0
+        USERS[uid]["event_claimed"] = []
+        save_users()
+        await message.answer("✅ Твой прогресс ивента полностью сброшен.")
+    else:
+        await message.answer("Ты не зарегистрирован в боте.")
 
-
+# --- МЕНЮ ИВЕНТА ---
 @event_router.callback_query(F.data == "event_menu")
 async def cb_event_menu(callback: CallbackQuery):
-    from bot import USERS
-
+    from bot import USERS, save_users, add_xp, CONTAINERS_DB, TANKS_DB
+    
     uid = str(callback.from_user.id)
-    data = USERS.setdefault(uid, {})
-
-    claimed = data.setdefault("event_claimed", [])
-    tokens = int(data.get("event_tokens", 0))
-
-    total_rewards = len(EVENT_REWARDS)
-    claimed_count = sum(1 for r in EVENT_REWARDS if r["id"] in claimed)
-    bar = _progress_bar(claimed_count, total_rewards)
-
-    next_unclaimed_found = False
-    lines = []
-    for idx, reward in enumerate(EVENT_REWARDS, start=1):
-        rid = reward["id"]
-        cost = int(reward.get("cost", 0))
-        if rid in claimed:
-            status = "✅"
-            tail = "<i>получено</i>"
-        elif not next_unclaimed_found:
-            next_unclaimed_found = True
-            if tokens >= cost:
-                status = "🟢"
-                tail = f"<b>доступно ({cost} жетонов)</b>"
+    data = USERS.get(uid, {})
+    
+    tokens = data.get("event_tokens", 0)
+    claimed = data.get("event_claimed", [])
+    
+    # Формируем прогресс-бар
+    progress_ratio = min(1.0, tokens / TOTAL_COST)
+    filled = int(progress_ratio * 10)
+    bar = "🟩" * filled + "⬜" * (10 - filled)
+    
+    # Формируем список наград
+    chain_text = "<b>Цепочка наград:</b>\n"
+    for i, reward in enumerate(EVENT_REWARDS):
+        is_claimed = reward["id"] in claimed
+        prefix = "✅" if is_claimed else "▫️"
+        status = " (получено)" if is_claimed else f" — {reward['cost']} 🎫"
+        chain_text += f"{prefix} {i+1}. {reward['name']}{status}\n"
+        if i < len(EVENT_REWARDS) - 1:
+            chain_text += "   ⬇️\n"
+            
+    # Проверка, что можно забрать
+    kb = InlineKeyboardMarkup(inline_keyboard=[])
+    accumulated_cost = 0
+    available_to_claim = []
+    
+    for reward in EVENT_REWARDS:
+        if reward["id"] not in claimed:
+            if tokens >= (accumulated_cost + reward["cost"]):
+                accumulated_cost += reward["cost"]
+                available_to_claim.append(reward["id"])
             else:
-                status = "🔒"
-                tail = f"нужно ещё <b>{cost - tokens}</b> (цена {cost})"
+                break
+                
+    if available_to_claim:
+        if len(available_to_claim) > 1:
+            kb.inline_keyboard.append([InlineKeyboardButton(
+                text=f"🎁 Забрать награды №{available_to_claim[0]}–{available_to_claim[-1]}",
+                callback_data="event_claim_all"
+            )])
         else:
-            status = "🔒"
-            tail = f"цена {cost}"
+            kb.inline_keyboard.append([InlineKeyboardButton(
+                text=f"🎁 Забрать награду №{available_to_claim[0]}",
+                callback_data=f"event_claim_{available_to_claim[0]}"
+            )])
 
-        lines.append(f"{status} <b>{idx}. {reward['name']}</b> — {tail}")
-
-    now = datetime.datetime.now()
-    time_left_str = _format_time_left(now)
-    tanks_count = len(data.get("tanks", []))
-    containers_count = len(data.get("containers", []))
-
+    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_profile")])
+    
+    time_left = END_DATE - datetime.datetime.now()
+    days_left = max(0, time_left.days)
+    
     text = (
-        f"🎉 <b>{EVENT_NAME}</b>\n"
-        f"⏳ До конца: <b>{time_left_str}</b>\n"
-        f"🪙 {EVENT_CURRENCY}: <b>{tokens}</b>\n"
-        f"🏆 Прогресс: <b>{claimed_count}/{total_rewards}</b> {bar}\n"
-        f"📦 Контейнеров: <b>{containers_count}</b> · 🛡️ Танков: <b>{tanks_count}</b>\n\n"
-        f"<b>Цепочка наград:</b>\n"
-        + "\n".join(lines)
-        + "\n\n"
-        f"<i>Как получить жетоны:</i>\n"
-        f"• Победа: 1 жетон (2 при уроне > 500, 3 при уроне > 1000)\n"
-        f"• Поражение: 0 жетонов (1 при уроне > 1000)"
+        f"🏆 <b>{EVENT_NAME}</b>\n"
+        f"<i>До конца ивента: {days_left} дней</i>\n\n"
+        f"Твои {EVENT_CURRENCY}: <b>{tokens}</b> / {TOTAL_COST}\n"
+        f"{bar}  {int(progress_ratio*100)}%\n\n"
+        f"{chain_text}\n"
+        f"<i>За победу в бою ты получаешь от 1 до 3 {EVENT_CURRENCY}, за поражение 0–1 (зависит от урона).</i>"
     )
-
-    kb = _build_event_keyboard(claimed, tokens)
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
     await callback.answer()
 
-
+# --- ПОЛУЧЕНИЕ НАГРАД ---
 @event_router.callback_query(F.data.startswith("event_claim_"))
 async def cb_event_claim(callback: CallbackQuery):
-    from bot import USERS, save_users, add_xp
-
+    from bot import USERS, save_users, add_xp, CONTAINERS_DB, TANKS_DB
+    
     uid = str(callback.from_user.id)
-    data = USERS.setdefault(uid, {})
-    claimed = data.setdefault("event_claimed", [])
-    tokens = int(data.get("event_tokens", 0))
-
-    raw_id = callback.data.removeprefix("event_claim_")
-    try:
-        target_id = int(raw_id)
-    except ValueError:
-        await callback.answer("Некорректный запрос награды.", show_alert=True)
+    data = USERS.get(uid, {})
+    target_id = callback.data.replace("event_claim_", "")
+    
+    claimed = data.get("event_claimed", [])
+    tokens = data.get("event_tokens", 0)
+    accumulated_cost = 0
+    
+    # Определяем, какие награды забираем
+    rewards_to_claim = []
+    if target_id == "all":
+        for reward in EVENT_REWARDS:
+            if reward["id"] not in claimed:
+                if tokens >= (accumulated_cost + reward["cost"]):
+                    accumulated_cost += reward["cost"]
+                    rewards_to_claim.append(reward)
+                else:
+                    break
+    else:
+        target_id = int(target_id)
+        for reward in EVENT_REWARDS:
+            if reward["id"] == target_id and target_id not in claimed:
+                if tokens >= reward["cost"]:
+                    accumulated_cost = reward["cost"]
+                    rewards_to_claim.append(reward)
+                break
+                
+    if not rewards_to_claim:
+        await callback.answer("Недостаточно жетонов или награда уже получена.", show_alert=True)
         return
-
-    next_reward = next((r for r in EVENT_REWARDS if r["id"] not in claimed), None)
-    if next_reward is None:
-        await callback.answer("Все награды ивента уже получены!", show_alert=True)
-        await cb_event_menu(callback)
-        return
-
-    if next_reward["id"] != target_id:
-        await callback.answer("Сначала нужно забрать предыдущую награду в цепочке.", show_alert=True)
-        await cb_event_menu(callback)
-        return
-
-    cost = int(next_reward.get("cost", 0))
-    if tokens < cost:
-        await callback.answer(f"Не хватает жетонов: нужно {cost}, у тебя {tokens}.", show_alert=True)
-        await cb_event_menu(callback)
-        return
-
-    data["event_tokens"] = max(0, tokens - cost)
-    claimed.append(target_id)
-    granted_desc = _grant_reward(uid, data, next_reward, add_xp)
+        
+    # Выдаём награды
+    text_parts = []
+    for reward in rewards_to_claim:
+        data["event_claimed"].append(reward["id"])
+        
+        if reward["type"] == "xp":
+            add_xp(uid, reward["value"])
+            text_parts.append(f"• +{reward['value']} XP")
+            
+        elif reward["type"] == "container":
+            # Автоматически открываем контейнер
+            c_data = CONTAINERS_DB.get(reward["value"])
+            if c_data:
+                tank_name = random.choice(c_data["tanks"])
+                if tank_name in data.get("tanks", []):
+                    add_xp(uid, 500) # Компенсация
+                    text_parts.append(f"• Из контейнера выпал {tank_name} (уже есть) → +500 XP")
+                else:
+                    data.setdefault("tanks", []).append(tank_name)
+                    text_parts.append(f"• Из контейнера выпал {tank_name}!")
+            else:
+                text_parts.append("• Ошибка: контейнер не найден")
+                
+        elif reward["type"] == "tank":
+            if reward["value"] in data.get("tanks", []):
+                add_xp(uid, 1000) # Компенсация за танк
+                text_parts.append(f"• {reward['value']} (уже есть) → +1000 XP")
+            else:
+                data.setdefault("tanks", []).append(reward["value"])
+                text_parts.append(f"• {reward['value']} добавлен в ангар!")
+                
+    data["event_tokens"] = max(0, tokens - accumulated_cost)
     save_users()
-
-    await callback.answer(f"Получено: {granted_desc}!", show_alert=True)
+    
+    await callback.answer("Награды получены!", show_alert=True)
+    
+    # Показываем результат и обновляем меню
+    result_text = "🎉 <b>Награды получены:</b>\n" + "\n".join(text_parts)
+    await callback.message.answer(result_text, parse_mode="HTML")
+    
+    # Возвращаемся в меню ивента
     await cb_event_menu(callback)
