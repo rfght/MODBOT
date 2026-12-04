@@ -1307,15 +1307,6 @@ async def cmd_mystatus(message: Message):
     text = f"{tr(uid, 'mystatus_title')}\n{until_text}\n{tr(uid, 'mystatus_reason', reason=info.get('reason', '?'))}"
     await message.answer(text)
 
-@dp.message(Command("testevent"))
-async def cmd_test_event(message: Message):
-    if message.from_user.id not in ADMIN_IDS: return
-    uid = str(message.from_user.id)
-    if uid not in USERS: USERS[uid] = default_user_data()
-    USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + 255
-    save_users()
-    await message.answer(f"✅ Тебе начислено 255 {EVENT_CURRENCY} (Всего: {USERS[uid]['event_tokens']})")
-
 @dp.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext):
     if await check_ban_and_block(message): return
@@ -1439,6 +1430,8 @@ async def handle_group_reply(message: Message):
 
 @dp.message(F.text)
 async def easter_egg_handler(message: Message, state: FSMContext):
+    if message.text.startswith("/"):
+        return
     if await state.get_state() is not None: return
     uid = str(message.from_user.id)
     if is_banned(uid)[0]:
