@@ -37,50 +37,9 @@ def get_tokens_for_battle(win: bool, damage: int) -> int:
 # --- РОУТЕР ИВЕНТА ---
 event_router = Router()
 
-# --- КОМАНДЫ АДМИНА (ДЛЯ ТЕСТА) ---
-@event_router.message(Command("testevent"))
-async def cmd_test_event(message):
-    from bot import USERS, save_users, ADMIN_IDS
-    if message.from_user.id not in ADMIN_IDS:
-        return
-        
-    args = message.text.split()
-    amount = 255  # По умолчанию
-    
-    if len(args) > 1:
-        try:
-            amount = int(args[1])
-        except ValueError:
-            await message.answer("❌ Использование: `/testevent <количество>` (например: `/testevent 100`)", parse_mode="Markdown")
-            return
-            
-    uid = str(message.from_user.id)
-    if uid not in USERS:
-        await message.answer("Ты не зарегистрирован в боте.")
-        return
-        
-    USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
-    save_users()
-    await message.answer(f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nТвой баланс: <b>{USERS[uid]['event_tokens']}</b>", parse_mode="HTML")
-
-@event_router.message(Command("reset_event"))
-async def cmd_reset_event(message):
-    from bot import USERS, save_users, ADMIN_IDS
-    if message.from_user.id not in ADMIN_IDS:
-        return
-    uid = str(message.from_user.id)
-    if uid in USERS:
-        USERS[uid]["event_tokens"] = 0
-        USERS[uid]["event_claimed"] = []
-        save_users()
-        await message.answer("✅ Твой прогресс ивента полностью сброшен.")
-    else:
-        await message.answer("Ты не зарегистрирован в боте.")
-
-# --- МЕНЮ ИВЕНТА ---
 @event_router.callback_query(F.data == "event_menu")
 async def cb_event_menu(callback: CallbackQuery):
-    from bot import USERS, save_users, add_xp, CONTAINERS_DB, TANKS_DB
+    from bot import USERS, save_users
     
     uid = str(callback.from_user.id)
     data = USERS.get(uid, {})
@@ -144,10 +103,9 @@ async def cb_event_menu(callback: CallbackQuery):
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
     await callback.answer()
 
-# --- ПОЛУЧЕНИЕ НАГРАД ---
 @event_router.callback_query(F.data.startswith("event_claim_"))
 async def cb_event_claim(callback: CallbackQuery):
-    from bot import USERS, save_users, add_xp, CONTAINERS_DB, TANKS_DB
+    from bot import USERS, save_users, add_xp, CONTAINERS_DB
     
     uid = str(callback.from_user.id)
     data = USERS.get(uid, {})
@@ -190,7 +148,6 @@ async def cb_event_claim(callback: CallbackQuery):
             text_parts.append(f"• +{reward['value']} XP")
             
         elif reward["type"] == "container":
-            # Автоматически открываем контейнер
             c_data = CONTAINERS_DB.get(reward["value"])
             if c_data:
                 tank_name = random.choice(c_data["tanks"])
@@ -222,3 +179,43 @@ async def cb_event_claim(callback: CallbackQuery):
     
     # Возвращаемся в меню ивента
     await cb_event_menu(callback)
+
+# --- АДМИНСКИЕ КОМАНДЫ ---
+@event_router.message(Command("testevent"))
+async def cmd_test_event(message):
+    from bot import USERS, save_users, ADMIN_IDS
+    if message.from_user.id not in ADMIN_IDS:
+        return
+        
+    args = message.text.split()
+    amount = 255  # По умолчанию даем 255
+    
+    if len(args) > 1:
+        try:
+            amount = int(args[1])
+        except ValueError:
+            await message.answer("❌ Использование: `/testevent <количество>` (например: `/testevent 100`)", parse_mode="Markdown")
+            return
+            
+    uid = str(message.from_user.id)
+    if uid not in USERS:
+        await message.answer("Ты не зарегистрирован в боте.")
+        return
+        
+    USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
+    save_users()
+    await message.answer(f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nТвой баланс: <b>{USERS[uid]['event_tokens']}</b>", parse_mode="HTML")
+
+@event_router.message(Command("reset_event"))
+async def cmd_reset_event(message):
+    from bot import USERS, save_users, ADMIN_IDS
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    uid = str(message.from_user.id)
+    if uid in USERS:
+        USERS[uid]["event_tokens"] = 0
+        USERS[uid]["event_claimed"] = []
+        save_users()
+        await message.answer("✅ Твой прогресс ивента полностью сброшен.")
+    else:
+        await message.answer("Ты не зарегистрирован в боте.")
