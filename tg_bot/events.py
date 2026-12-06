@@ -14,9 +14,9 @@ END_DATE = START_DATE + datetime.timedelta(days=25)
 # Цепочка наград. Главная награда (танк) стоит 250 жетонов.
 EVENT_REWARDS = [
     {"id": 1, "name": "2000 XP", "cost": 20, "type": "xp", "value": 2000},
-    {"id": 2, "name": "Контейнер «Премиум»", "cost": 35, "type": "container", "value": "premium"},
+    {"id": 2, "name": "Контейнер «Хлам»", "cost": 35, "type": "container", "value": "trash"},
     {"id": 3, "name": "3000 XP", "cost": 45, "type": "xp", "value": 3000},
-    {"id": 4, "name": "Контейнер «Премиум»", "cost": 55, "type": "container", "value": "premium"},
+    {"id": 4, "name": "Контейнер «Хлам»", "cost": 55, "type": "container", "value": "trash"},
     {"id": 5, "name": "5000 XP", "cost": 100, "type": "xp", "value": 5000},
     {"id": 6, "name": "Pz.Kpfw. VII", "cost": 250, "type": "tank", "value": "Pz.Kpfw. VII"}
 ]
@@ -105,7 +105,7 @@ async def cb_event_menu(callback: CallbackQuery):
 
 @event_router.callback_query(F.data.startswith("event_claim_"))
 async def cb_event_claim(callback: CallbackQuery):
-    from bot import USERS, save_users, add_xp, CONTAINERS_DB
+    from bot import USERS, save_users, add_xp, TANKS_DB
     
     uid = str(callback.from_user.id)
     data = USERS.get(uid, {})
@@ -148,17 +148,22 @@ async def cb_event_claim(callback: CallbackQuery):
             text_parts.append(f"• +{reward['value']} XP")
             
         elif reward["type"] == "container":
-            c_data = CONTAINERS_DB.get(reward["value"])
-            if c_data:
-                tank_name = random.choice(c_data["tanks"])
+            # Ищем только дешевые танки (1-2 уровень). 
+            # Так как в tanks.json нет прямого указания уровня, фильтруем по цене (до 1000 XP)
+            low_level_tanks = [name for name, stats in TANKS_DB.items() if stats.get('price', 0) < 1000]
+            
+            if not low_level_tanks:
+                # Если вдруг таких нет, даем компенсацию
+                add_xp(uid, 1000)
+                text_parts.append("• Контейнер оказался пуст (компенсация +1000 XP)")
+            else:
+                tank_name = random.choice(low_level_tanks)
                 if tank_name in data.get("tanks", []):
-                    add_xp(uid, 500) # Компенсация
-                    text_parts.append(f"• Из контейнера выпал {tank_name} (уже есть) → +500 XP")
+                    add_xp(uid, 300) # Компенсация
+                    text_parts.append(f"• Из контейнера выпал {tank_name} (уже есть) → +300 XP")
                 else:
                     data.setdefault("tanks", []).append(tank_name)
                     text_parts.append(f"• Из контейнера выпал {tank_name}!")
-            else:
-                text_parts.append("• Ошибка: контейнер не найден")
                 
         elif reward["type"] == "tank":
             if reward["value"] in data.get("tanks", []):
