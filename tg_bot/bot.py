@@ -229,6 +229,18 @@ async def check_ban_and_block(message: Message) -> bool:
         return True
     return False
 
+# --- ОТЛАДОЧНАЯ КОМАНДА ДЛЯ ИВЕНТА ---
+@dp.message(Command("check_event"))
+async def cmd_check_event(message: Message):
+    await message.answer(
+        f"🔍 <b>Отладка:</b>\n"
+        f"Твой ID: <code>{message.from_user.id}</code>\n"
+        f"ADMIN_IDS: <code>{ADMIN_IDS}</code>\n"
+        f"Ты в списке: <b>{message.from_user.id in ADMIN_IDS}</b>\n"
+        f"Роутер events: <b>{'event_router' in str(dp.sub_routers)}</b>",
+        parse_mode="HTML"
+    )
+
 # --- КЛАВИАТУРЫ ---
 def get_main_keyboard(user_id: str) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
