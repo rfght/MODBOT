@@ -1,15 +1,8 @@
 import datetime
-import json
-import os
 import random
-
-from dotenv import load_dotenv
-
 from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
-
-load_dotenv()
 
 EVENT_NAME = "Операция «Наследие»"
 EVENT_CURRENCY = "Жетоны Наследия"
@@ -28,20 +21,9 @@ EVENT_REWARDS = [
 
 TOTAL_COST = sum(r["cost"] for r in EVENT_REWARDS)
 
-
-def get_tokens_for_battle(win: bool, damage: int) -> int:
-    if win:
-        if damage > 1000: return 3
-        elif damage > 500: return 2
-        else: return 1
-    else:
-        if damage > 1000: return 1
-        return 0
-
-
 event_router = Router()
 
-
+# --- ОТРИСОВКА МЕНЮ ИВЕНТА ---
 async def _render_event(callback: CallbackQuery):
     from bot import USERS
 
@@ -103,12 +85,10 @@ async def _render_event(callback: CallbackQuery):
     )
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
 
-
 @event_router.callback_query(F.data == "event_menu")
 async def cb_event_menu(callback: CallbackQuery):
     await _render_event(callback)
     await callback.answer()
-
 
 @event_router.callback_query(F.data.startswith("event_claim_"))
 async def cb_event_claim(callback: CallbackQuery):
@@ -158,7 +138,6 @@ async def cb_event_claim(callback: CallbackQuery):
 
         elif reward["type"] == "container":
             low_level_tanks = [name for name, stats in TANKS_DB.items() if stats.get("price", 0) < 1000]
-
             if not low_level_tanks:
                 add_xp(uid, 1000)
                 text_parts.append("• Контейнер оказался пуст (компенсация +1000 XP)")
@@ -186,19 +165,23 @@ async def cb_event_claim(callback: CallbackQuery):
 
     result_text = "🎉 <b>Награды получены:</b>\n" + "\n".join(text_parts)
     await callback.message.answer(result_text, parse_mode="HTML")
-
     await _render_event(callback)
 
-
+# --- КОМАНДЫ (С ИСПРАВЛЕННЫМ ИМПОРТОМ) ---
 @event_router.message(Command("testevent"))
 async def cmd_test_event(message):
-    from bot import USERS, ADMIN_IDS, save_users
+    try:
+        from bot import USERS, ADMIN_IDS, save_users
+    except Exception as e:
+        await message.answer(f"❌ Ошибка импорта из bot.py: {e}")
+        return
+
     if message.from_user.id not in ADMIN_IDS:
+        await message.answer(f"⛔ Тебя нет в ADMIN_IDS бота.\nТвой ID: {message.from_user.id}\nСписок админов: {ADMIN_IDS}")
         return
 
     args = message.text.split()
     amount = 255
-
     if len(args) > 1:
         try:
             amount = int(args[1])
@@ -208,25 +191,29 @@ async def cmd_test_event(message):
 
     uid = str(message.from_user.id)
     if uid not in USERS:
+        await message.answer("❌ Тебя нет в базе users.json. Напиши /start")
         return
 
     USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
     save_users()
-    await message.answer(
-        f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\n"
-        f"Твой баланс: <b>{USERS[uid]['event_tokens']}</b>",
-        parse_mode="HTML"
-    )
-
+    await message.answer(f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nТвой баланс: <b>{USERS[uid]['event_tokens']}</b>", parse_mode="HTML")
 
 @event_router.message(Command("reset_event"))
 async def cmd_reset_event(message):
-    from bot import USERS, ADMIN_IDS, save_users
+    try:
+        from bot import USERS, ADMIN_IDS, save_users
+    except Exception as e:
+        await message.answer(f"❌ Ошибка импорта: {e}")
+        return
+
     if message.from_user.id not in ADMIN_IDS:
         return
+        
     uid = str(message.from_user.id)
     if uid in USERS:
         USERS[uid]["event_tokens"] = 0
         USERS[uid]["event_claimed"] = []
         save_users()
         await message.answer("✅ Твой прогресс ивента полностью сброшен.")
+    else:
+        await message.answer("❌ Тебя нет в базе users.json.")
