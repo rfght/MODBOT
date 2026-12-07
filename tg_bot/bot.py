@@ -1184,6 +1184,45 @@ async def cb_misc_any(callback: CallbackQuery):
         if callback.data == "misc_team": await callback.message.answer(tr(uid, key), parse_mode="HTML")
         else: await callback.message.answer(tr(uid, key))
 
+@dp.message(Command("testevent"))
+async def cmd_test_event(message: Message):
+    if message.from_user.id not in ADMIN_IDS:
+        await message.answer(f"⛔ Тебя нет в ADMIN_IDS бота.\nТвой ID: <code>{message.from_user.id}</code>\nСписок админов: <code>{ADMIN_IDS}</code>", parse_mode="HTML")
+        return
+
+    args = message.text.split()
+    amount = 255
+    if len(args) > 1:
+        try:
+            amount = int(args[1])
+        except ValueError:
+            await message.answer("❌ Использование: `/testevent <количество>`", parse_mode="Markdown")
+            return
+
+    uid = str(message.from_user.id)
+    if uid not in USERS:
+        await message.answer("❌ Тебя нет в базе users.json. Напиши /start")
+        return
+
+    USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
+    save_users()
+    await message.answer(f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nТвой баланс: <b>{USERS[uid]['event_tokens']}</b>", parse_mode="HTML")
+
+@dp.message(Command("reset_event"))
+async def cmd_reset_event(message: Message):
+    if message.from_user.id not in ADMIN_IDS:
+        await message.answer("⛔ Только для админов.")
+        return
+        
+    uid = str(message.from_user.id)
+    if uid in USERS:
+        USERS[uid]["event_tokens"] = 0
+        USERS[uid]["event_claimed"] = []
+        save_users()
+        await message.answer("✅ Твой прогресс ивента полностью сброшен.")
+    else:
+        await message.answer("❌ Тебя нет в базе users.json.")
+
 @dp.message(Command("setrank"))
 async def cmd_setrank(message: Message):
     if message.from_user.id not in ADMIN_IDS: return
