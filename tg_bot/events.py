@@ -23,7 +23,6 @@ TOTAL_COST = sum(r["cost"] for r in EVENT_REWARDS)
 
 event_router = Router()
 
-# --- ОТРИСОВКА МЕНЮ ИВЕНТА ---
 async def _render_event(callback: CallbackQuery):
     from bot import USERS
 
@@ -162,12 +161,10 @@ async def cb_event_claim(callback: CallbackQuery):
     save_users()
 
     await callback.answer("Награды получены!", show_alert=True)
-
     result_text = "🎉 <b>Награды получены:</b>\n" + "\n".join(text_parts)
     await callback.message.answer(result_text, parse_mode="HTML")
     await _render_event(callback)
 
-# --- КОМАНДЫ (С ИСПРАВЛЕННЫМ ИМПОРТОМ) ---
 @event_router.message(Command("testevent"))
 async def cmd_test_event(message):
     try:
@@ -177,7 +174,7 @@ async def cmd_test_event(message):
         return
 
     if message.from_user.id not in ADMIN_IDS:
-        await message.answer(f"⛔ Тебя нет в ADMIN_IDS бота.\nТвой ID: {message.from_user.id}\nСписок админов: {ADMIN_IDS}")
+        await message.answer(f"⛔ Тебя нет в ADMIN_IDS.\nТвой ID: {message.from_user.id}\nСписок: {ADMIN_IDS}")
         return
 
     args = message.text.split()
@@ -196,7 +193,7 @@ async def cmd_test_event(message):
 
     USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
     save_users()
-    await message.answer(f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nТвой баланс: <b>{USERS[uid]['event_tokens']}</b>", parse_mode="HTML")
+    await message.answer(f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nБаланс: <b>{USERS[uid]['event_tokens']}</b>", parse_mode="HTML")
 
 @event_router.message(Command("reset_event"))
 async def cmd_reset_event(message):
@@ -207,6 +204,7 @@ async def cmd_reset_event(message):
         return
 
     if message.from_user.id not in ADMIN_IDS:
+        await message.answer(f"⛔ Тебя нет в ADMIN_IDS. Список: {ADMIN_IDS}")
         return
         
     uid = str(message.from_user.id)
