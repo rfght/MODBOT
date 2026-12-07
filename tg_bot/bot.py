@@ -5,6 +5,7 @@ import os
 import random
 import re
 import string
+import sys
 import time
 from datetime import datetime
 
@@ -27,6 +28,10 @@ from aiogram.types import (
 from aiogram.exceptions import TelegramBadRequest
 
 from texts import LOCALES, ACHIEVEMENTS
+
+# ВАЖНО: регистрируем __main__ как "bot", чтобы events.py не грузил bot.py повторно
+sys.modules.setdefault("bot", sys.modules["__main__"])
+
 from events import event_router, EVENT_CURRENCY
 
 load_dotenv()
@@ -706,7 +711,6 @@ async def cb_pve_shoot(callback: CallbackQuery, state: FSMContext):
         add_xp(str(callback.from_user.id), xp_reward)
         USERS[str(callback.from_user.id)]["wins"] += 1
         USERS[str(callback.from_user.id)]["battles"] += 1
-        # НАЧИСЛЕНИЕ ЖЕТОНОВ (встроено, без импорта)
         dmg = data.get("total_damage", 0)
         tokens = 3 if dmg > 1000 else (2 if dmg > 500 else 1)
         USERS[str(callback.from_user.id)]["event_tokens"] += tokens
@@ -724,7 +728,6 @@ async def cb_pve_shoot(callback: CallbackQuery, state: FSMContext):
     if p_hp <= 0:
         USERS[str(callback.from_user.id)]["losses"] += 1
         USERS[str(callback.from_user.id)]["battles"] += 1
-        # НАЧИСЛЕНИЕ ЖЕТОНОВ
         dmg = data.get("total_damage", 0)
         tokens = 1 if dmg > 1000 else 0
         USERS[str(callback.from_user.id)]["event_tokens"] += tokens
@@ -884,7 +887,7 @@ async def cb_pvp_target(callback: CallbackQuery):
             xp_reward = random.randint(50, 100)
             add_xp(winner, xp_reward)
             USERS[winner]["wins"] += 1; USERS[winner]["battles"] += 1
-            USERS[winner]["event_tokens"] += 3  # Максимум жетонов за победу
+            USERS[winner]["event_tokens"] += 3
             unlock_achievement(winner, "first_win")
             text += f"\n\n🏆 <b>Победитель: {get_display_name(winner)}!</b>\n💰 +{xp_reward} XP\n🎫 +3 {EVENT_CURRENCY}"
             save_users()
