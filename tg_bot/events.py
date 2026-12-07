@@ -21,10 +21,9 @@ EVENT_REWARDS = [
     {"id": 6, "name": "Pz.Kpfw. VII", "cost": 250, "type": "tank", "value": "Pz.Kpfw. VII"}
 ]
 
-# Сумма всех наград (для прогресс-бара)
 TOTAL_COST = sum(r["cost"] for r in EVENT_REWARDS)
 
-# --- НАГРАДЫ ЗА БОЙ ---
+# --- НАГРАДЫ ЗА БОЙ (эта функция нужна для bot.py) ---
 def get_tokens_for_battle(win: bool, damage: int) -> int:
     if win:
         if damage > 1000: return 3
@@ -47,12 +46,10 @@ async def cb_event_menu(callback: CallbackQuery):
     tokens = data.get("event_tokens", 0)
     claimed = data.get("event_claimed", [])
     
-    # Формируем прогресс-бар
     progress_ratio = min(1.0, tokens / TOTAL_COST)
     filled = int(progress_ratio * 10)
     bar = "🟩" * filled + "⬜" * (10 - filled)
     
-    # Формируем список наград
     chain_text = "<b>Цепочка наград:</b>\n"
     for i, reward in enumerate(EVENT_REWARDS):
         is_claimed = reward["id"] in claimed
@@ -62,7 +59,6 @@ async def cb_event_menu(callback: CallbackQuery):
         if i < len(EVENT_REWARDS) - 1:
             chain_text += "   ⬇️\n"
             
-    # Проверка, что можно забрать
     kb = InlineKeyboardMarkup(inline_keyboard=[])
     accumulated_cost = 0
     available_to_claim = []
@@ -115,7 +111,6 @@ async def cb_event_claim(callback: CallbackQuery):
     tokens = data.get("event_tokens", 0)
     accumulated_cost = 0
     
-    # Определяем, какие награды забираем
     rewards_to_claim = []
     if target_id == "all":
         for reward in EVENT_REWARDS:
@@ -138,7 +133,6 @@ async def cb_event_claim(callback: CallbackQuery):
         await callback.answer("Недостаточно жетонов или награда уже получена.", show_alert=True)
         return
         
-    # Выдаём награды
     text_parts = []
     for reward in rewards_to_claim:
         data["event_claimed"].append(reward["id"])
@@ -148,18 +142,15 @@ async def cb_event_claim(callback: CallbackQuery):
             text_parts.append(f"• +{reward['value']} XP")
             
         elif reward["type"] == "container":
-            # Ищем только дешевые танки (1-2 уровень). 
-            # Так как в tanks.json нет прямого указания уровня, фильтруем по цене (до 1000 XP)
             low_level_tanks = [name for name, stats in TANKS_DB.items() if stats.get('price', 0) < 1000]
             
             if not low_level_tanks:
-                # Если вдруг таких нет, даем компенсацию
                 add_xp(uid, 1000)
                 text_parts.append("• Контейнер оказался пуст (компенсация +1000 XP)")
             else:
                 tank_name = random.choice(low_level_tanks)
                 if tank_name in data.get("tanks", []):
-                    add_xp(uid, 300) # Компенсация
+                    add_xp(uid, 300)
                     text_parts.append(f"• Из контейнера выпал {tank_name} (уже есть) → +300 XP")
                 else:
                     data.setdefault("tanks", []).append(tank_name)
@@ -167,7 +158,7 @@ async def cb_event_claim(callback: CallbackQuery):
                 
         elif reward["type"] == "tank":
             if reward["value"] in data.get("tanks", []):
-                add_xp(uid, 1000) # Компенсация за танк
+                add_xp(uid, 1000)
                 text_parts.append(f"• {reward['value']} (уже есть) → +1000 XP")
             else:
                 data.setdefault("tanks", []).append(reward["value"])
@@ -178,11 +169,9 @@ async def cb_event_claim(callback: CallbackQuery):
     
     await callback.answer("Награды получены!", show_alert=True)
     
-    # Показываем результат и обновляем меню
     result_text = "🎉 <b>Награды получены:</b>\n" + "\n".join(text_parts)
     await callback.message.answer(result_text, parse_mode="HTML")
     
-    # Возвращаемся в меню ивента
     await cb_event_menu(callback)
 
 # --- АДМИНСКИЕ КОМАНДЫ ---
@@ -193,7 +182,7 @@ async def cmd_test_event(message):
         return
         
     args = message.text.split()
-    amount = 255  # По умолчанию даем 255
+    amount = 255
     
     if len(args) > 1:
         try:
