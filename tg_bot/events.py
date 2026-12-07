@@ -2,9 +2,14 @@ import datetime
 import json
 import os
 import random
+
+from dotenv import load_dotenv
+
 from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+
+load_dotenv()
 
 EVENT_NAME = "Операция «Наследие»"
 EVENT_CURRENCY = "Жетоны Наследия"
@@ -23,10 +28,6 @@ EVENT_REWARDS = [
 
 TOTAL_COST = sum(r["cost"] for r in EVENT_REWARDS)
 
-USERS_PATH = "users.json"
-TANKS_PATH = "tanks.json"
-ADMINS_ENV = os.getenv("ADMIN_IDS") or os.getenv("TELEGRAM_ADMIN_ID") or ""
-
 
 def get_tokens_for_battle(win: bool, damage: int) -> int:
     if win:
@@ -38,66 +39,17 @@ def get_tokens_for_battle(win: bool, damage: int) -> int:
         return 0
 
 
-# ---------- работа с users.json напрямую ----------
-def _load_users() -> dict:
-    if not os.path.exists(USERS_PATH):
-        return {}
-    try:
-        with open(USERS_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
-def _save_users(users: dict) -> None:
-    tmp = USERS_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(users, f, ensure_ascii=False)
-    os.replace(tmp, USERS_PATH)
-
-
-def _load_tanks() -> dict:
-    if not os.path.exists(TANKS_PATH):
-        return {}
-    try:
-        with open(TANKS_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
-def _admin_ids() -> list:
-    result = []
-    for part in ADMINS_ENV.split(","):
-        part = part.strip()
-        if part.isdigit():
-            result.append(int(part))
-    return result
-
-
-def _ensure_user(users: dict, uid: str) -> dict:
-    if uid not in users or not isinstance(users[uid], dict):
-        users[uid] = {}
-    u = users[uid]
-    u.setdefault("event_tokens", 0)
-    u.setdefault("event_claimed", [])
-    u.setdefault("tanks", ["FV215B 183"])
-    u.setdefault("xp", 0)
-    return u
-
-
-# ---------- роутер ----------
 event_router = Router()
 
 
 async def _render_event(callback: CallbackQuery):
-    users = _load_users()
-    uid = str(callback.from_user.id)
-    u = _ensure_user(users, uid)
-    _save_users(users)  # чтобы поля точно появились на диске
+    from bot import USERS
 
-    tokens = u.get("event_tokens", 0)
-    claimed = u.get("event_claimed", [])
+    uid = str(callback.from_user.id)
+    data = USERS.get(uid, {})
+
+    tokens = data.get("event_tokens", 0)
+    claimed = data.get("event_claimed", [])
 
     progress_ratio = min(1.0, tokens / TOTAL_COST)
     filled = int(progress_ratio * 10)
@@ -160,15 +112,14 @@ async def cb_event_menu(callback: CallbackQuery):
 
 @event_router.callback_query(F.data.startswith("event_claim_"))
 async def cb_event_claim(callback: CallbackQuery):
-    users = _load_users()
-    tanks_db = _load_tanks()
-    uid = str(callback.from_user.id)
-    u = _ensure_user(users, uid)
+    from bot import USERS, add_xp, TANKS_DB, save_users
 
+    uid = str(callback.from_user.id)
+    data = USERS.get(uid, {})
     target_id = callback.data.replace("event_claim_", "")
 
-    claimed = u.get("event_claimed", [])
-    tokens = u.get("event_tokens", 0)
+    claimed = data.get("event_claimed", [])
+    tokens = data.get("event_tokens", 0)
     accumulated_cost = 0
 
     rewards_to_claim = []
@@ -182,12 +133,12 @@ async def cb_event_claim(callback: CallbackQuery):
                     break
     else:
         try:
-            tid = int(target_id)
+            target_id = int(target_id)
         except ValueError:
             await callback.answer("Некорректная награда.", show_alert=True)
             return
         for reward in EVENT_REWARDS:
-            if reward["id"] == tid and tid not in claimed:
+            if reward["id"] == target_id and target_id not in claimed:
                 if tokens >= reward["cost"]:
                     accumulated_cost = reward["cost"]
                     rewards_to_claim.append(reward)
@@ -199,56 +150,55 @@ async def cb_event_claim(callback: CallbackQuery):
 
     text_parts = []
     for reward in rewards_to_claim:
-        u["event_claimed"].append(reward["id"])
+        data["event_claimed"].append(reward["id"])
 
         if reward["type"] == "xp":
-            u["xp"] = u.get("xp", 0) + reward["value"]
+            add_xp(uid, reward["value"])
             text_parts.append(f"• +{reward['value']} XP")
 
         elif reward["type"] == "container":
-            low_level_tanks = [
-                name for name, stats in tanks_db.items()
-                if stats.get("price", 0) < 1000
-            ]
+            low_level_tanks = [name for name, stats in TANKS_DB.items() if stats.get("price", 0) < 1000]
+
             if not low_level_tanks:
-                u["xp"] = u.get("xp", 0) + 1000
+                add_xp(uid, 1000)
                 text_parts.append("• Контейнер оказался пуст (компенсация +1000 XP)")
             else:
                 tank_name = random.choice(low_level_tanks)
-                if tank_name in u.get("tanks", []):
-                    u["xp"] = u.get("xp", 0) + 300
+                if tank_name in data.get("tanks", []):
+                    add_xp(uid, 300)
                     text_parts.append(f"• Из контейнера выпал {tank_name} (уже есть) → +300 XP")
                 else:
-                    u.setdefault("tanks", []).append(tank_name)
+                    data.setdefault("tanks", []).append(tank_name)
                     text_parts.append(f"• Из контейнера выпал {tank_name}!")
 
         elif reward["type"] == "tank":
-            if reward["value"] in u.get("tanks", []):
-                u["xp"] = u.get("xp", 0) + 1000
+            if reward["value"] in data.get("tanks", []):
+                add_xp(uid, 1000)
                 text_parts.append(f"• {reward['value']} (уже есть) → +1000 XP")
             else:
-                u.setdefault("tanks", []).append(reward["value"])
+                data.setdefault("tanks", []).append(reward["value"])
                 text_parts.append(f"• {reward['value']} добавлен в ангар!")
 
-    u["event_tokens"] = max(0, tokens - accumulated_cost)
-    _save_users(users)
+    data["event_tokens"] = max(0, tokens - accumulated_cost)
+    save_users()
 
     await callback.answer("Награды получены!", show_alert=True)
 
     result_text = "🎉 <b>Награды получены:</b>\n" + "\n".join(text_parts)
     await callback.message.answer(result_text, parse_mode="HTML")
 
-    # перерисовать экран ивента
     await _render_event(callback)
 
 
 @event_router.message(Command("testevent"))
 async def cmd_test_event(message):
-    if message.from_user.id not in _admin_ids():
+    from bot import USERS, ADMIN_IDS, save_users
+    if message.from_user.id not in ADMIN_IDS:
         return
 
     args = message.text.split()
     amount = 255
+
     if len(args) > 1:
         try:
             amount = int(args[1])
@@ -256,27 +206,27 @@ async def cmd_test_event(message):
             await message.answer("❌ Использование: `/testevent <количество>`", parse_mode="Markdown")
             return
 
-    users = _load_users()
     uid = str(message.from_user.id)
-    u = _ensure_user(users, uid)
-    u["event_tokens"] = u.get("event_tokens", 0) + amount
-    _save_users(users)
+    if uid not in USERS:
+        return
 
+    USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
+    save_users()
     await message.answer(
         f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\n"
-        f"Твой баланс: <b>{u['event_tokens']}</b>",
+        f"Твой баланс: <b>{USERS[uid]['event_tokens']}</b>",
         parse_mode="HTML"
     )
 
 
 @event_router.message(Command("reset_event"))
 async def cmd_reset_event(message):
-    if message.from_user.id not in _admin_ids():
+    from bot import USERS, ADMIN_IDS, save_users
+    if message.from_user.id not in ADMIN_IDS:
         return
-    users = _load_users()
     uid = str(message.from_user.id)
-    u = _ensure_user(users, uid)
-    u["event_tokens"] = 0
-    u["event_claimed"] = []
-    _save_users(users)
-    await message.answer("✅ Твой прогресс ивента полностью сброшен.")
+    if uid in USERS:
+        USERS[uid]["event_tokens"] = 0
+        USERS[uid]["event_claimed"] = []
+        save_users()
+        await message.answer("✅ Твой прогресс ивента полностью сброшен.")
