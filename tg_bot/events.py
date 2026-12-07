@@ -4,14 +4,12 @@ from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
-# --- НАСТРОЙКИ ИВЕНТА ---
 EVENT_NAME = "Операция «Наследие»"
 EVENT_CURRENCY = "Жетоны Наследия"
 
 START_DATE = datetime.datetime.now()
 END_DATE = START_DATE + datetime.timedelta(days=25)
 
-# Цепочка наград. Главная награда (танк) стоит 250 жетонов.
 EVENT_REWARDS = [
     {"id": 1, "name": "2000 XP", "cost": 20, "type": "xp", "value": 2000},
     {"id": 2, "name": "Контейнер «Хлам»", "cost": 35, "type": "container", "value": "trash"},
@@ -23,7 +21,7 @@ EVENT_REWARDS = [
 
 TOTAL_COST = sum(r["cost"] for r in EVENT_REWARDS)
 
-# --- НАГРАДЫ ЗА БОЙ (эта функция нужна для bot.py) ---
+# Эта функция больше не импортируется в bot.py, но пусть будет для порядка
 def get_tokens_for_battle(win: bool, damage: int) -> int:
     if win:
         if damage > 1000: return 3
@@ -33,12 +31,11 @@ def get_tokens_for_battle(win: bool, damage: int) -> int:
         if damage > 1000: return 1
         return 0
 
-# --- РОУТЕР ИВЕНТА ---
 event_router = Router()
 
 @event_router.callback_query(F.data == "event_menu")
 async def cb_event_menu(callback: CallbackQuery):
-    from bot import USERS, save_users
+    from bot import USERS
     
     uid = str(callback.from_user.id)
     data = USERS.get(uid, {})
@@ -101,7 +98,7 @@ async def cb_event_menu(callback: CallbackQuery):
 
 @event_router.callback_query(F.data.startswith("event_claim_"))
 async def cb_event_claim(callback: CallbackQuery):
-    from bot import USERS, save_users, add_xp, TANKS_DB
+    from bot import USERS, add_xp, TANKS_DB
     
     uid = str(callback.from_user.id)
     data = USERS.get(uid, {})
@@ -165,6 +162,8 @@ async def cb_event_claim(callback: CallbackQuery):
                 text_parts.append(f"• {reward['value']} добавлен в ангар!")
                 
     data["event_tokens"] = max(0, tokens - accumulated_cost)
+    # Мы не сохраняем тут, так как save_users вызывается в bot.py через add_xp или вручную
+    from bot import save_users
     save_users()
     
     await callback.answer("Награды получены!", show_alert=True)
@@ -174,10 +173,9 @@ async def cb_event_claim(callback: CallbackQuery):
     
     await cb_event_menu(callback)
 
-# --- АДМИНСКИЕ КОМАНДЫ ---
 @event_router.message(Command("testevent"))
 async def cmd_test_event(message):
-    from bot import USERS, save_users, ADMIN_IDS
+    from bot import USERS, ADMIN_IDS, save_users
     if message.from_user.id not in ADMIN_IDS:
         return
         
@@ -188,12 +186,11 @@ async def cmd_test_event(message):
         try:
             amount = int(args[1])
         except ValueError:
-            await message.answer("❌ Использование: `/testevent <количество>` (например: `/testevent 100`)", parse_mode="Markdown")
+            await message.answer("❌ Использование: `/testevent <количество>`", parse_mode="Markdown")
             return
             
     uid = str(message.from_user.id)
     if uid not in USERS:
-        await message.answer("Ты не зарегистрирован в боте.")
         return
         
     USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
@@ -202,7 +199,7 @@ async def cmd_test_event(message):
 
 @event_router.message(Command("reset_event"))
 async def cmd_reset_event(message):
-    from bot import USERS, save_users, ADMIN_IDS
+    from bot import USERS, ADMIN_IDS, save_users
     if message.from_user.id not in ADMIN_IDS:
         return
     uid = str(message.from_user.id)
@@ -211,5 +208,3 @@ async def cmd_reset_event(message):
         USERS[uid]["event_claimed"] = []
         save_users()
         await message.answer("✅ Твой прогресс ивента полностью сброшен.")
-    else:
-        await message.answer("Ты не зарегистрирован в боте.")
