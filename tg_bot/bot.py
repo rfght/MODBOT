@@ -27,7 +27,7 @@ from aiogram.types import (
 from aiogram.exceptions import TelegramBadRequest
 
 from texts import LOCALES, ACHIEVEMENTS
-from events import event_router, get_tokens_for_battle, EVENT_CURRENCY
+from events import event_router, EVENT_CURRENCY
 
 load_dotenv()
 
@@ -62,7 +62,7 @@ logger = logging.getLogger(__name__)
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 
-# ПОДКЛЮЧАЕМ РОУТЕР ИВЕНТА
+# ПОДКЛЮЧАЕМ РОУТЕР ИВЕНТА СРАЗУ
 dp.include_router(event_router)
 
 FILE_IDS_PATH = "file_ids.json"
@@ -706,10 +706,13 @@ async def cb_pve_shoot(callback: CallbackQuery, state: FSMContext):
         add_xp(str(callback.from_user.id), xp_reward)
         USERS[str(callback.from_user.id)]["wins"] += 1
         USERS[str(callback.from_user.id)]["battles"] += 1
-        USERS[str(callback.from_user.id)]["event_tokens"] += get_tokens_for_battle(True, data.get("total_damage", 0))
+        # НАЧИСЛЕНИЕ ЖЕТОНОВ (встроено, без импорта)
+        dmg = data.get("total_damage", 0)
+        tokens = 3 if dmg > 1000 else (2 if dmg > 500 else 1)
+        USERS[str(callback.from_user.id)]["event_tokens"] += tokens
         save_users()
         unlock_achievement(str(callback.from_user.id), "first_win")
-        text += f"\n💀 <b>Враг уничтожен!</b>\n🏆 Победа! +{xp_reward} XP.\n\n👀 Танк врага: <b>{data['e_tank']}</b>"
+        text += f"\n💀 <b>Враг уничтожен!</b>\n🏆 Победа! +{xp_reward} XP.\n🎫 +{tokens} {EVENT_CURRENCY}.\n\n👀 Танк врага: <b>{data['e_tank']}</b>"
         await callback.message.edit_text(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="В меню", callback_data="battle_menu")]]))
         await state.clear(); return
     
@@ -721,9 +724,12 @@ async def cb_pve_shoot(callback: CallbackQuery, state: FSMContext):
     if p_hp <= 0:
         USERS[str(callback.from_user.id)]["losses"] += 1
         USERS[str(callback.from_user.id)]["battles"] += 1
-        USERS[str(callback.from_user.id)]["event_tokens"] += get_tokens_for_battle(False, data.get("total_damage", 0))
+        # НАЧИСЛЕНИЕ ЖЕТОНОВ
+        dmg = data.get("total_damage", 0)
+        tokens = 1 if dmg > 1000 else 0
+        USERS[str(callback.from_user.id)]["event_tokens"] += tokens
         save_users()
-        text += f"\n💀 <b>Ты уничтожен!</b>\nТанк врага: <b>{data['e_tank']}</b>"
+        text += f"\n💀 <b>Ты уничтожен!</b>\n🎫 +{tokens} {EVENT_CURRENCY}.\nТанк врага: <b>{data['e_tank']}</b>"
         await callback.message.edit_text(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="В меню", callback_data="battle_menu")]]))
         await state.clear(); return
     
@@ -878,9 +884,9 @@ async def cb_pvp_target(callback: CallbackQuery):
             xp_reward = random.randint(50, 100)
             add_xp(winner, xp_reward)
             USERS[winner]["wins"] += 1; USERS[winner]["battles"] += 1
-            USERS[winner]["event_tokens"] += get_tokens_for_battle(True, 1500)
+            USERS[winner]["event_tokens"] += 3  # Максимум жетонов за победу
             unlock_achievement(winner, "first_win")
-            text += f"\n\n🏆 <b>Победитель: {get_display_name(winner)}!</b>\n💰 +{xp_reward} XP\n🎫 +{get_tokens_for_battle(True, 1500)} Жетонов"
+            text += f"\n\n🏆 <b>Победитель: {get_display_name(winner)}!</b>\n💰 +{xp_reward} XP\n🎫 +3 {EVENT_CURRENCY}"
             save_users()
             
             kb_winner = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🤝 Добавить в друзья", callback_data=f"friend_req_{target_id}")]])
