@@ -82,11 +82,11 @@ async def _render_event(callback: CallbackQuery):
 
     text = (
         f"🏆 <b>{EVENT_NAME}</b>\n"
-        f"<i>До конца ивента: {days_left} дней</i>\n\n"
+        f"<i>До конца ивента: {days_left} дня</i>\n\n"
         f"Твои {EVENT_CURRENCY}: <b>{tokens}</b> / {TOTAL_COST}\n"
         f"{bar}  {int(progress_ratio * 100)}%\n\n"
         f"{chain_text}\n"
-        f"<i>За победу в бою ты получаешь от 1 до 3 {EVENT_CURRENCY}, за поражение 0–1 (зависит от урона).</i>"
+        f"<i>Играй Бои и получай {EVENT_CURRENCY}.</i>"
     )
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
 
