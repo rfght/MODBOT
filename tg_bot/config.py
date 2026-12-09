@@ -98,23 +98,83 @@ RANKS = {
 }
 
 CONTAINERS_DB = {
-    "trash": {"name": "🗑 Контейнер «Хлам»", "price": 120, "tanks": ["MS-1", "Pz. II", "M2 Light", "Cruiser II", "BT-2", "T-26"]},
-    "ussr": {"name": "📦 Контейнер СССР", "price": 350, "tanks": ["Т-62А", "Об. 907", "Об. 140", "Т-22 ср.", "Об. 430Б", "ИС-7", "ИС-4", "ИС-3", "КВ-4", "Т-54"]},
-    "germany": {"name": "📦 Контейнер Германии", "price": 350, "tanks": ["Leopard 1", "E 50 M", "Kpz 50 t", "Maus", "E 100", "E 75", "VK 45.02 B", "Tiger II", "Panther II", "JgPz E 100"]},
-    "usa": {"name": "📦 Контейнер США", "price": 350, "tanks": ["M48 Patton", "M60", "T110E5", "T57 Heavy", "T29", "T32", "T34", "Pershing", "T69", "T95E2"]},
-    "uk": {"name": "📦 Контейнер Британии", "price": 350, "tanks": ["FV4202", "FV4005", "FV215b (183)", "Conway", "Cromwell", "Centurion 7/1", "AT 15", "Charioteer", "Black Prince", "Tortoise"]},
-    "france": {"name": "📦 Контейнер Франции", "price": 350, "tanks": ["AMX 50 B", "AMX M4 54", "Foch B", "Batchat 25t", "AMX 13 90", "AMX 50 100", "Lorraine 40 t", "AMX 13 75", "BDR G1 B", "ARL 44"]},
-    "asia": {"name": "📦 Контейнер Азии", "price": 350, "tanks": ["Type 5 Heavy", "STB-1", "WZ-121", "121B", "Type 61", "WZ-120", "Chi-To", "Chi-Ri", "Type 58", "Type 97 Chi-Ha"]},
-    "europe": {"name": "📦 Контейнер Европы", "price": 350, "tanks": ["Progetto 65", "TVP T 50/51", "CS-63", "Carro 45t", "Lion", "Object 263", "T110E3", "T110E4", "FV217 Badger", "Object 705A"]},
-    "premium": {"name": "💎 Премиум контейнер", "price": 750, "tanks": ["Object 277", "Object 907", "M60", "121B", "Carro 45t", "T95E2", "IS-6", "T26E4 SuperPershing", "Type 59", "T-34-85 Рыжий"]},
-    "top": {"name": "🏆 Топовый контейнер (10 лвл)", "price": 1200, "tanks": ["ИС-7", "Маус", "E 100", "T110E5", "T57 Heavy", "FV215B 183", "FV4005", "Object 268", "Leopard 1", "AMX 50 B"]},
-    "secret": {"name": "🕶 Секретный контейнер", "price": 1500, "tanks": ["Type 5 Heavy", "FV4005", "Object 277", "Kpz 50 t"]},
+    "trash": {
+        "name": "🗑 Контейнер «Хлам»", "price": 200,
+        "tanks": ["MS-1", "Pz. II", "M2 Light", "Cruiser II", "BT-2", "T-26"],
+    },
+    "ussr": {
+        "name": "📦 Контейнер СССР", "price": 1200,
+        "tanks": ["Т-62А", "Об. 907", "Об. 140", "Т-22 ср.", "Об. 430Б", "ИС-7", "ИС-4", "ИС-3", "КВ-4", "Т-54"],
+    },
+    "germany": {
+        "name": "📦 Контейнер Германии", "price": 1200,
+        "tanks": ["Leopard 1", "E 50 M", "Kpz 50 t", "Maus", "E 100", "E 75", "VK 45.02 B", "Tiger II", "Panther II", "JgPz E 100"],
+    },
+    "usa": {
+        "name": "📦 Контейнер США", "price": 1200,
+        "tanks": ["M48 Patton", "M60", "T110E5", "T57 Heavy", "T29", "T32", "T34", "Pershing", "T69", "T95E2"],
+    },
+    "uk": {
+        "name": "📦 Контейнер Британии", "price": 1200,
+        "tanks": ["FV4202", "FV4005", "FV215b (183)", "Conway", "Cromwell", "Centurion 7/1", "AT 15", "Charioteer", "Black Prince", "Tortoise"],
+    },
+    "france": {
+        "name": "📦 Контейнер Франции", "price": 1200,
+        "tanks": ["AMX 50 B", "AMX M4 54", "Foch B", "Batchat 25t", "AMX 13 90", "AMX 50 100", "Lorraine 40 t", "AMX 13 75", "BDR G1 B", "ARL 44"],
+    },
+    "asia": {
+        "name": "📦 Контейнер Азии", "price": 1200,
+        "tanks": ["Type 5 Heavy", "STB-1", "WZ-121", "121B", "Type 61", "WZ-120", "Chi-To", "Chi-Ri", "Type 58", "Type 97 Chi-Ha"],
+    },
+    "europe": {
+        "name": "📦 Контейнер Европы", "price": 1200,
+        "tanks": ["Progetto 65", "TVP T 50/51", "CS-63", "Carro 45t", "Lion", "Object 263", "T110E3", "T110E4", "FV217 Badger", "Object 705A"],
+    },
+    "premium": {
+        "name": "💎 Премиум контейнер", "price": 3500,
+        "tanks": ["Object 277", "Object 907", "M60", "121B", "Carro 45t", "T95E2", "IS-6", "T26E4 SuperPershing", "Type 59", "T-34-85 Рыжий"],
+    },
+    "top": {
+        "name": "🏆 Топовый контейнер (10 лвл)", "price": 6500, "shop": False,
+        "tanks": ["ИС-7", "Маус", "E 100", "T110E5", "T57 Heavy", "FV215B 183", "FV4005", "Object 268", "Leopard 1", "AMX 50 B"],
+    },
+    "secret": {
+        "name": "🕶 Секретный контейнер", "price": 8000, "shop": False,
+        "tanks": ["Type 5 Heavy", "FV4005", "Object 277", "Kpz 50 t"],
+    },
+    # Ивентовые контейнеры (не в магазине)
+    "reserve": {
+        "name": "📦 Контейнер «Резерв»", "shop": False,
+        "tanks": ["MS-1", "Pz. II", "M2 Light", "Cruiser II", "BT-2", "Pz. III A", "M3 Stuart", "T-26"],
+        "weights": {
+            "MS-1": 20, "Pz. II": 20, "M2 Light": 20, "Cruiser II": 20,
+            "BT-2": 5, "Pz. III A": 5, "M3 Stuart": 5, "T-26": 5,
+        },
+    },
+    "trophy": {
+        "name": "📦 Контейнер «Трофей»", "shop": False,
+        "tanks": ["BT-2", "Pz. III A", "M3 Stuart", "T-26", "BT-7", "Pz. III", "M5 Stuart", "SU-76I"],
+        "weights": {
+            "BT-2": 20, "Pz. III A": 20, "M3 Stuart": 20, "T-26": 20,
+            "BT-7": 5, "Pz. III": 5, "M5 Stuart": 5, "SU-76I": 5,
+        },
+    },
+    "arsenal": {
+        "name": "📦 Контейнер «Арсенал»", "shop": False,
+        "tanks": ["MS-1", "Pz. II", "M2 Light", "Cruiser II", "BT-2", "Pz. III A", "M3 Stuart", "T-26",
+                  "BT-7", "Pz. III", "M5 Stuart", "SU-76I"],
+        "weights": {
+            "MS-1": 10, "Pz. II": 10, "M2 Light": 10, "Cruiser II": 10,
+            "BT-2": 15, "Pz. III A": 15, "M3 Stuart": 15, "T-26": 15,
+            "BT-7": 3, "Pz. III": 3, "M5 Stuart": 3, "SU-76I": 3,
+        },
+    },
 }
 
 GOLD_EXCHANGE_OFFERS = {
-    "pack_small": {"name": "🪙 Мешок серебра (+2 500 кредитов)", "gold_cost": 100, "credits": 2500},
-    "pack_medium": {"name": "💰 Сундук серебра (+7 000 кредитов)", "gold_cost": 250, "credits": 7000},
-    "pack_large": {"name": "🏦 Казна клана (+18 000 кредитов)", "gold_cost": 600, "credits": 18000},
+    "pack_small": {"name": "🪙 Мешок серебра (+2 500 кредитов)", "gold_cost": 25, "credits": 2500},
+    "pack_medium": {"name": "💰 Сундук серебра (+7 000 кредитов)", "gold_cost": 60, "credits": 7000},
+    "pack_large": {"name": "🏦 Казна клана (+18 000 кредитов)", "gold_cost": 140, "credits": 18000},
 }
 
 CONSUMABLE_PACKS = {
