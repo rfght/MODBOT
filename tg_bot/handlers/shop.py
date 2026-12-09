@@ -24,14 +24,12 @@ shop_router = Router()
 async def cb_shop_menu(callback: CallbackQuery):
     uid = str(callback.from_user.id)
     data = USERS.get(uid, default_user_data())
-    storage_count = sum(v for v in data.get("storage", {}).values() if v > 0)
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🚜 Техника (за Золото)", callback_data="shop_tanks_menu")],
-        [InlineKeyboardButton(text="📦 Контейнеры (за Золото)", callback_data="shop_containers_menu")],
-        [InlineKeyboardButton(text="🪙 Обмен золота на кредиты", callback_data="shop_exchange_menu")],
-        [InlineKeyboardButton(text="🎒 Снаряжение и БК (за Кредиты)", callback_data="shop_consumables_menu")],
-        [InlineKeyboardButton(text=f"📦 Хранилище ({storage_count})", callback_data="storage_menu")],
-        [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_profile")],
+        [InlineKeyboardButton(text="Техника (за Золото)", callback_data="shop_tanks_menu")],
+        [InlineKeyboardButton(text="Контейнеры (за Золото)", callback_data="shop_containers_menu")],
+        [InlineKeyboardButton(text="Обмен золота на кредиты", callback_data="shop_exchange_menu")],
+        [InlineKeyboardButton(text="Снаряжение и БК (за Кредиты)", callback_data="shop_consumables_menu")],
+        [InlineKeyboardButton(text="Назад", callback_data="back_to_profile")],
     ])
     await callback.message.edit_text(
         tr(uid, "shop_title", gold=data.get("gold", 0), credits=data.get("credits", 0)) + "\n\nВыбери раздел:",
@@ -58,9 +56,9 @@ async def cb_shop_tanks_menu(callback: CallbackQuery):
         kb.inline_keyboard.append([
             InlineKeyboardButton(text=f"{name} ({stats['price']} 🟡)", callback_data=f"shop_view_{name}")
         ])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="shop_menu")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="Назад", callback_data="shop_menu")])
     await callback.message.edit_text(
-        f"🚜 <b>Техника в продаже</b>\n\nЗолото: <b>{data.get('gold', 0)} 🟡</b>\nВыбери танк:",
+        f"<b>Техника в продаже</b>\n\nЗолото: <b>{data.get('gold', 0)} 🟡</b>\nВыбери танк:",
         parse_mode="HTML",
         reply_markup=kb,
     )
@@ -79,9 +77,9 @@ async def cb_shop_exchange_menu(callback: CallbackQuery):
                 callback_data=f"buy_exchange_{offer_id}",
             )
         ])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="shop_menu")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="Назад", callback_data="shop_menu")])
     text = (
-        f"🪙 <b>Обмен золота на кредиты</b>\n\n"
+        f"<b>Обмен золота на кредиты</b>\n\n"
         f"Золото: <b>{data.get('gold', 0)} 🟡</b>\n"
         f"Кредиты: <b>{data.get('credits', 0)} ⚪</b>\n\n"
         f"<i>Кредиты нужны для покупки ремкомплектов, адреналина и голдовых снарядов в бою.</i>"
@@ -104,7 +102,7 @@ async def cb_buy_exchange(callback: CallbackQuery):
         return
     add_gold(uid, -offer["gold_cost"])
     add_credits(uid, offer["credits"])
-    await callback.answer(f"✅ Обменяно! +{offer['credits']} ⚪ кредитов", show_alert=True)
+    await callback.answer(f"Обменяно! +{offer['credits']} ⚪ кредитов", show_alert=True)
     await cb_shop_exchange_menu(callback)
 
 
@@ -121,14 +119,14 @@ async def cb_shop_consumables_menu(callback: CallbackQuery):
                 callback_data=f"buy_cons_{pack_id}",
             )
         ])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="shop_menu")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="Назад", callback_data="shop_menu")])
     text = (
-        f"🎒 <b>Боевое снаряжение и БК</b>\n\n"
+        f"<b>Боевое снаряжение и БК</b>\n\n"
         f"Твои кредиты: <b>{data.get('credits', 0)} ⚪</b>\n\n"
         f"<b>На складе сейчас:</b>\n"
-        f"• 🔧 Ремкомплекты: <b>{cons.get('repair', 0)} шт.</b>\n"
-        f"• ⚡ Адреналин: <b>{cons.get('adrenaline', 0)} шт.</b>\n"
-        f"• 🔥 Подкалиберные БП: <b>{cons.get('gold_shells', 0)} шт.</b>"
+        f"• Ремкомплекты: <b>{cons.get('repair', 0)} шт.</b>\n"
+        f"• Адреналин: <b>{cons.get('adrenaline', 0)} шт.</b>\n"
+        f"• Подкалиберные БП: <b>{cons.get('gold_shells', 0)} шт.</b>"
     )
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
     await callback.answer()
@@ -155,7 +153,7 @@ async def cb_buy_consumable(callback: CallbackQuery):
     else:
         cons[pack["key"]] = cons.get(pack["key"], 0) + pack["amount"]
     save_users()
-    await callback.answer(f"✅ Куплено: {pack['name']}", show_alert=True)
+    await callback.answer(f"Куплено: {pack['name']}", show_alert=True)
     await cb_shop_consumables_menu(callback)
 
 
@@ -165,12 +163,14 @@ async def cb_shop_containers_menu(callback: CallbackQuery):
     data = USERS.get(uid, default_user_data())
     kb = InlineKeyboardMarkup(inline_keyboard=[])
     for c_id, c_data in CONTAINERS_DB.items():
+        if c_data.get("shop", True) is False:
+            continue
         kb.inline_keyboard.append([
             InlineKeyboardButton(text=f"{c_data['name']} ({c_data['price']} 🟡)", callback_data=f"shop_container_view_{c_id}")
         ])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="shop_menu")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="Назад", callback_data="shop_menu")])
     await callback.message.edit_text(
-        f"📦 <b>Контейнеры</b>\n\nТвоё золото: <b>{data.get('gold', 0)} 🟡</b>\nВыбери контейнер:",
+        f"<b>Контейнеры</b>\n\nТвоё золото: <b>{data.get('gold', 0)} 🟡</b>\nВыбери контейнер:",
         parse_mode="HTML",
         reply_markup=kb,
     )
@@ -186,8 +186,8 @@ async def cb_shop_container_view(callback: CallbackQuery):
     text = f"<b>{c_data['name']}</b>\n\nЦена: <b>{c_data['price']} 🟡</b>\n\n<b>Возможные танки:</b>\n"
     text += "\n".join([f"• {t}" for t in c_data["tanks"]])
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎁 Купить и открыть", callback_data=f"buy_container_{c_id}")],
-        [InlineKeyboardButton(text="🔙 Назад", callback_data="shop_containers_menu")],
+        [InlineKeyboardButton(text="Купить и открыть", callback_data=f"buy_container_{c_id}")],
+        [InlineKeyboardButton(text="Назад", callback_data="shop_containers_menu")],
     ])
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
     await callback.answer()
@@ -216,21 +216,16 @@ async def cb_storage_menu(callback: CallbackQuery):
 
     kb = InlineKeyboardMarkup(inline_keyboard=[])
     if not items:
-        text = (
-            "📦 <b>Хранилище</b>\n\n"
-            "Здесь пока пусто.\n"
-            "<i>Контейнеры из наград ивента складываются сюда — их можно открыть в любой момент.</i>"
-        )
+        text = "<b>Хранилище</b>\n\nЗдесь пока пусто."
     else:
-        text = "📦 <b>Хранилище</b>\n\nВыбери контейнер для открытия:\n"
+        text = "<b>Хранилище</b>\n\nВыбери контейнер для открытия:\n"
         for c_id, count in items:
             c_name = CONTAINERS_DB[c_id]["name"]
             kb.inline_keyboard.append([
-                InlineKeyboardButton(text=f"🎁 Открыть: {c_name} ({count} шт.)", callback_data=f"storage_open_{c_id}")
+                InlineKeyboardButton(text=f"Открыть: {c_name} ({count} шт.)", callback_data=f"storage_open_{c_id}")
             ])
 
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🛒 В магазин", callback_data="shop_menu")])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 В профиль", callback_data="back_to_profile")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="В профиль", callback_data="back_to_profile")])
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
     await callback.answer()
 
@@ -287,15 +282,15 @@ async def open_container(message: Message, uid: str, c_id: str, source: str = "s
         add_gold(uid, compensation)
         add_credits(uid, bonus_credits)
         result_text = (
-            f"🎁 Из <b>{c_data['name']}</b> выпал <b>{tank_name}</b>, но он у тебя уже есть в ангаре!\n"
-            f"💰 Компенсация: <b>+{compensation} 🟡 Золота</b> и <b>+{bonus_credits} ⚪ Кредитов</b>."
+            f"Из <b>{c_data['name']}</b> выпал <b>{tank_name}</b>, но он у тебя уже есть в ангаре.\n"
+            f"Компенсация: <b>+{compensation} 🟡 Золота</b> и <b>+{bonus_credits} ⚪ Кредитов</b>."
         )
     else:
         data.setdefault("tanks", []).append(tank_name)
         save_users()
-        stats_line = tr(uid, "tank_stats", **stats) if stats else ""
+        stats_line = tr(uid, "tank_stats", **{k: v for k, v in stats.items() if k in ("hp", "damage", "pen", "armor", "reload")}) if stats else ""
         result_text = (
-            f"🎉 <b>Поздравляю!</b>\nИз <b>{c_data['name']}</b> выпал новый танк: <b>{tank_name}</b>!\n\n"
+            f"<b>Поздравляю!</b>\nИз <b>{c_data['name']}</b> выпал новый танк: <b>{tank_name}</b>!\n\n"
             + stats_line
         )
 
@@ -304,12 +299,12 @@ async def open_container(message: Message, uid: str, c_id: str, source: str = "s
         rem = data.get("storage", {}).get(c_id, 0)
         if rem > 0:
             kb.inline_keyboard.append([
-                InlineKeyboardButton(text=f"🎁 Открыть ещё ({rem} шт.)", callback_data=f"storage_open_{c_id}")
+                InlineKeyboardButton(text=f"Открыть ещё ({rem} шт.)", callback_data=f"storage_open_{c_id}")
             ])
-        kb.inline_keyboard.append([InlineKeyboardButton(text="📦 В хранилище", callback_data="storage_menu")])
+        kb.inline_keyboard.append([InlineKeyboardButton(text="В хранилище", callback_data="storage_menu")])
     else:
-        kb.inline_keyboard.append([InlineKeyboardButton(text="📦 Открыть ещё", callback_data="shop_containers_menu")])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 В профиль", callback_data="back_to_profile")])
+        kb.inline_keyboard.append([InlineKeyboardButton(text="Открыть ещё", callback_data="shop_containers_menu")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="В профиль", callback_data="back_to_profile")])
 
     await bot.send_message(chat_id=message.chat.id, text=result_text, parse_mode="HTML", reply_markup=kb)
 
@@ -324,11 +319,11 @@ async def cb_shop_view(callback: CallbackQuery):
         return
     data = USERS.get(uid, default_user_data())
     is_owned = tank_name in data.get("tanks", [])
-    text = f"<b>{tank_name}</b>\n\n" + tr(uid, "tank_stats", **stats)
+    text = f"<b>{tank_name}</b>\n\n" + tr(uid, "tank_stats", **{k: v for k, v in stats.items() if k in ("hp", "damage", "pen", "armor", "reload")})
     kb = InlineKeyboardMarkup(inline_keyboard=[])
     if is_owned:
         if data.get("selected_tank") == tank_name:
-            kb.inline_keyboard.append([InlineKeyboardButton(text="✅ Выбран", callback_data="noop")])
+            kb.inline_keyboard.append([InlineKeyboardButton(text="Выбран", callback_data="noop")])
         else:
             kb.inline_keyboard.append([
                 InlineKeyboardButton(text=tr(uid, "shop_select"), callback_data=f"shop_select_{tank_name}")
@@ -337,7 +332,7 @@ async def cb_shop_view(callback: CallbackQuery):
         kb.inline_keyboard.append([
             InlineKeyboardButton(text=tr(uid, "shop_buy", price=stats["price"]), callback_data=f"shop_buy_{tank_name}")
         ])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="shop_tanks_menu")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="Назад", callback_data="shop_tanks_menu")])
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb)
     await callback.answer()
 
