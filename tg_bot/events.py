@@ -13,19 +13,61 @@ START_DATE = datetime.datetime.now()
 END_DATE = START_DATE + datetime.timedelta(days=25)
 
 EVENT_REWARDS = [
-    {"id": 1, "name": "150 🟡 Золота", "cost": 15, "type": "gold", "value": 150},
+    {"id": 1, "name": "150 Золота", "cost": 15, "type": "gold", "value": 150},
     {"id": 2, "name": "🗑 Контейнер «Хлам»", "cost": 25, "type": "container", "value": "trash"},
-    {"id": 3, "name": "200 🟡 Золота", "cost": 35, "type": "gold", "value": 200},
-    {"id": 4, "name": "⚪ 2 500 Кредитов", "cost": 45, "type": "credits", "value": 2500},
-    {"id": 5, "name": "📦 Контейнер СССР", "cost": 60, "type": "container", "value": "ussr"},
-    {"id": 6, "name": "250 🟡 Золота", "cost": 75, "type": "gold", "value": 250},
-    {"id": 7, "name": "📦 Контейнер Германии", "cost": 95, "type": "container", "value": "germany"},
-    {"id": 8, "name": "300 🟡 Золота", "cost": 115, "type": "gold", "value": 300},
-    {"id": 9, "name": "💎 Премиум контейнер", "cost": 140, "type": "container", "value": "premium"},
-    {"id": 10, "name": "350 🟡 Золота + Pz.Kpfw. VII", "cost": 180, "type": "tank_bundle", "value": ("Pz.Kpfw. VII", 350)},
+    {"id": 3, "name": "200 Золота", "cost": 35, "type": "gold", "value": 200},
+    {"id": 4, "name": " 2 500 Кредитов", "cost": 45, "type": "credits", "value": 2500},
+    {"id": 5, "name": " Контейнер «Резерв»", "cost": 60, "type": "container", "value": "reserve"},
+    {"id": 6, "name": "250 Золота", "cost": 75, "type": "gold", "value": 250},
+    {"id": 7, "name": " Контейнер «Трофей»", "cost": 95, "type": "container", "value": "trophy"},
+    {"id": 8, "name": "300 Золота", "cost": 115, "type": "gold", "value": 300},
+    {"id": 9, "name": " Контейнер «Арсенал»", "cost": 140, "type": "container", "value": "arsenal"},
+    {"id": 10, "name": "350 Золота + Pz.Kpfw. VII", "cost": 180, "type": "tank_bundle", "value": ("Pz.Kpfw. VII", 350)},
 ]
 
 TOTAL_COST = sum(r["cost"] for r in EVENT_REWARDS)
+
+CONTAINERS_DB.update({
+    "reserve": {
+        "name": "📦 Контейнер «Резерв»",
+        "tanks": [
+            "MS-1", "Pz. II", "M2 Light", "Cruiser II",
+            "BT-2", "Pz. III A", "M3 Stuart", "T-26",
+        ],
+        "weights": {
+            "MS-1": 20, "Pz. II": 20, "M2 Light": 20, "Cruiser II": 20,
+            "BT-2": 5, "Pz. III A": 5, "M3 Stuart": 5, "T-26": 5,
+        },
+    },
+    "trophy": {
+        "name": "📦 Контейнер «Трофей»",
+        "tanks": [
+            "BT-2", "Pz. III A", "M3 Stuart", "T-26",
+            "BT-7", "Pz. III", "M5 Stuart", "SU-76I",
+        ],
+        "weights": {
+            "BT-2": 20, "Pz. III A": 20, "M3 Stuart": 20, "T-26": 20,
+            "BT-7": 5, "Pz. III": 5, "M5 Stuart": 5, "SU-76I": 5,
+        },
+    },
+    "arsenal": {
+        "name": "📦 Контейнер «Арсенал»",
+        "tanks": [
+            "MS-1", "Pz. II", "M2 Light", "Cruiser II",
+            "BT-2", "Pz. III A", "M3 Stuart", "T-26",
+            "BT-7", "Pz. III", "M5 Stuart", "SU-76I",
+        ],
+        "weights": {
+            "MS-1": 10, "Pz. II": 10, "M2 Light": 10, "Cruiser II": 10,
+            "BT-2": 15, "Pz. III A": 15, "M3 Stuart": 15, "T-26": 15,
+            "BT-7": 3, "Pz. III": 3, "M5 Stuart": 3, "SU-76I": 3,
+        },
+    },
+})
+
+for _r in EVENT_REWARDS:
+    if _r["type"] == "container" and _r["value"] not in CONTAINERS_DB:
+        raise ValueError(f"Контейнер {_r['value']} не найден в CONTAINERS_DB")
 
 event_router = Router()
 
@@ -35,7 +77,7 @@ async def _render_event(callback: CallbackQuery):
     data = USERS.get(uid, default_user_data())
 
     tokens = data.get("event_tokens", 0)
-    claimed = data.get("event_claimed", [])
+    claimed = data.get("event_claimed") or []
 
     progress_ratio = min(1.0, tokens / TOTAL_COST)
     filled = int(progress_ratio * 10)
@@ -115,7 +157,8 @@ async def cb_event_claim(callback: CallbackQuery):
     data = USERS[uid]
     target_id = callback.data.replace("event_claim_", "")
 
-    claimed = data.get("event_claimed", [])
+    claimed = data.get("event_claimed") or []
+    data["event_claimed"] = claimed
     tokens = data.get("event_tokens", 0)
     accumulated_cost = 0
 
