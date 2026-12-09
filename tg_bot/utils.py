@@ -30,20 +30,40 @@ def check_rank_up(user_id: str):
     next_id = current_id + 1
     if next_id not in RANKS:
         return None
-    _, req_xp, req_ideas, rank_type = RANKS[next_id]
+    _, req_gold, req_ideas, rank_type = RANKS[next_id]
     if rank_type != "user":
         return None
-    if data["xp"] >= req_xp and data["ideas"] >= req_ideas:
+    if data.get("gold", 0) >= req_gold and data.get("ideas", 0) >= req_ideas:
         data["rank_id"] = next_id
         save_users()
         return RANKS[next_id][0]
     return None
 
 
-def add_xp(user_id: str, amount: int):
+def add_gold(user_id: str, amount: int):
     if user_id not in USERS:
         USERS[user_id] = default_user_data()
-    USERS[user_id]["xp"] += amount
+    USERS[user_id]["gold"] = max(0, USERS[user_id].get("gold", 0) + amount)
+    USERS[user_id]["xp"] = USERS[user_id]["gold"]
+    save_users()
+
+
+def add_credits(user_id: str, amount: int):
+    if user_id not in USERS:
+        USERS[user_id] = default_user_data()
+    USERS[user_id]["credits"] = max(0, USERS[user_id].get("credits", 0) + amount)
+    save_users()
+
+
+def add_xp(user_id: str, amount: int):
+    add_gold(user_id, amount)
+
+
+def add_to_storage(user_id: str, container_id: str, count: int = 1):
+    if user_id not in USERS:
+        USERS[user_id] = default_user_data()
+    storage = USERS[user_id].setdefault("storage", {})
+    storage[container_id] = storage.get(container_id, 0) + count
     save_users()
 
 
@@ -106,7 +126,7 @@ def find_file_id(base_name: str):
     if base_name in FILE_IDS:
         return base_name, FILE_IDS[base_name]
     for stored_name, file_id in FILE_IDS.items():
-        if stored_name.rsplit(".", 1)[0].lower() == base_lower:
+        if stored_name.rsplit(".", 1)[0].lower() == base_lower or stored_name.lower() == base_lower:
             return stored_name, file_id
     return None
 

@@ -7,7 +7,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from config import ADMIN_IDS, EASTER_EGGS, EASTER_EGG_HITS, FALLBACKS, USERS, bot, default_user_data, save_users
 from keyboards import get_lang_keyboard, get_main_keyboard
 from states import UserState
-from utils import add_xp, check_ban_and_block, is_banned, tr
+from utils import add_gold, check_ban_and_block, is_banned, tr
 
 start_router = Router()
 
@@ -24,8 +24,8 @@ async def cmd_start(message: Message, state: FSMContext):
     if len(args) > 1 and args[1].startswith("ref_"):
         referrer_id = args[1].replace("ref_", "")
         if referrer_id in USERS and referrer_id != uid and is_new:
-            add_xp(referrer_id, 150)
-            add_xp(uid, 150)
+            add_gold(referrer_id, 150)
+            add_gold(uid, 150)
             try:
                 await bot.send_message(int(referrer_id), tr(referrer_id, "ref_bonus"))
             except Exception:

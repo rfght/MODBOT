@@ -1,11 +1,10 @@
 import datetime
-import random
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
-from config import ADMIN_IDS, TANKS_DB, USERS, save_users
-from utils import add_xp
+from config import ADMIN_IDS, CONTAINERS_DB, USERS, default_user_data, save_users
+from utils import add_credits, add_gold, add_to_storage
 
 EVENT_NAME = "Операция «Наследие»"
 EVENT_CURRENCY = "Жетоны Наследия"
@@ -14,12 +13,16 @@ START_DATE = datetime.datetime.now()
 END_DATE = START_DATE + datetime.timedelta(days=25)
 
 EVENT_REWARDS = [
-    {"id": 1, "name": "2000 XP", "cost": 20, "type": "xp", "value": 2000},
-    {"id": 2, "name": "Контейнер «Хлам»", "cost": 35, "type": "container", "value": "trash"},
-    {"id": 3, "name": "3000 XP", "cost": 45, "type": "xp", "value": 3000},
-    {"id": 4, "name": "Контейнер «Хлам»", "cost": 55, "type": "container", "value": "trash"},
-    {"id": 5, "name": "5000 XP", "cost": 100, "type": "xp", "value": 5000},
-    {"id": 6, "name": "Pz.Kpfw. VII", "cost": 250, "type": "tank", "value": "Pz.Kpfw. VII"},
+    {"id": 1, "name": "150 🟡 Золота", "cost": 15, "type": "gold", "value": 150},
+    {"id": 2, "name": "🗑 Контейнер «Хлам»", "cost": 25, "type": "container", "value": "trash"},
+    {"id": 3, "name": "200 🟡 Золота", "cost": 35, "type": "gold", "value": 200},
+    {"id": 4, "name": "⚪ 2 500 Кредитов", "cost": 45, "type": "credits", "value": 2500},
+    {"id": 5, "name": "📦 Контейнер СССР", "cost": 60, "type": "container", "value": "ussr"},
+    {"id": 6, "name": "250 🟡 Золота", "cost": 75, "type": "gold", "value": 250},
+    {"id": 7, "name": "📦 Контейнер Германии", "cost": 95, "type": "container", "value": "germany"},
+    {"id": 8, "name": "300 🟡 Золота", "cost": 115, "type": "gold", "value": 300},
+    {"id": 9, "name": "💎 Премиум контейнер", "cost": 140, "type": "container", "value": "premium"},
+    {"id": 10, "name": "350 🟡 Золота + Pz.Kpfw. VII", "cost": 180, "type": "tank_bundle", "value": ("Pz.Kpfw. VII", 350)},
 ]
 
 TOTAL_COST = sum(r["cost"] for r in EVENT_REWARDS)
@@ -29,7 +32,7 @@ event_router = Router()
 
 async def _render_event(callback: CallbackQuery):
     uid = str(callback.from_user.id)
-    data = USERS.get(uid, {})
+    data = USERS.get(uid, default_user_data())
 
     tokens = data.get("event_tokens", 0)
     claimed = data.get("event_claimed", [])
@@ -75,6 +78,13 @@ async def _render_event(callback: CallbackQuery):
                 )
             ])
 
+    storage = data.get("storage", {})
+    total_containers = sum(v for v in storage.values() if v > 0)
+    if total_containers > 0:
+        kb.inline_keyboard.append([
+            InlineKeyboardButton(text=f"📦 Открыть хранилище ({total_containers})", callback_data="storage_menu")
+        ])
+
     kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_profile")])
 
     time_left = END_DATE - datetime.datetime.now()
@@ -82,7 +92,7 @@ async def _render_event(callback: CallbackQuery):
 
     text = (
         f"🏆 <b>{EVENT_NAME}</b>\n"
-        f"<i>До конца ивента: {days_left} дня</i>\n\n"
+        f"<i>До конца ивента: {days_left} дней</i>\n\n"
         f"Твои {EVENT_CURRENCY}: <b>{tokens}</b> / {TOTAL_COST}\n"
         f"{bar}  {int(progress_ratio * 100)}%\n\n"
         f"{chain_text}\n"
@@ -100,7 +110,9 @@ async def cb_event_menu(callback: CallbackQuery):
 @event_router.callback_query(F.data.startswith("event_claim_"))
 async def cb_event_claim(callback: CallbackQuery):
     uid = str(callback.from_user.id)
-    data = USERS.get(uid, {})
+    if uid not in USERS:
+        USERS[uid] = default_user_data()
+    data = USERS[uid]
     target_id = callback.data.replace("event_claim_", "")
 
     claimed = data.get("event_claimed", [])
@@ -134,76 +146,82 @@ async def cb_event_claim(callback: CallbackQuery):
         return
 
     text_parts = []
+    got_container = False
     for reward in rewards_to_claim:
         data.setdefault("event_claimed", []).append(reward["id"])
 
-        if reward["type"] == "xp":
-            add_xp(uid, reward["value"])
-            text_parts.append(f"• +{reward['value']} XP")
+        if reward["type"] == "gold":
+            add_gold(uid, reward["value"])
+            text_parts.append(f"• +{reward['value']} 🟡 Золота")
+
+        elif reward["type"] == "credits":
+            add_credits(uid, reward["value"])
+            text_parts.append(f"• +{reward['value']} ⚪ Кредитов")
 
         elif reward["type"] == "container":
-            low_level_tanks = [name for name, stats in TANKS_DB.items() if stats.get("price", 0) < 1000]
-            if not low_level_tanks:
-                add_xp(uid, 1000)
-                text_parts.append("• Контейнер оказался пуст (компенсация +1000 XP)")
-            else:
-                tank_name = random.choice(low_level_tanks)
-                if tank_name in data.get("tanks", []):
-                    add_xp(uid, 300)
-                    text_parts.append(f"• Из контейнера выпал {tank_name} (уже есть) → +300 XP")
-                else:
-                    data.setdefault("tanks", []).append(tank_name)
-                    text_parts.append(f"• Из контейнера выпал {tank_name}!")
+            c_id = reward["value"]
+            c_name = CONTAINERS_DB.get(c_id, {}).get("name", "Контейнер")
+            add_to_storage(uid, c_id, 1)
+            got_container = True
+            text_parts.append(f"• {c_name} → отправлен в 📦 <b>Хранилище</b>")
 
-        elif reward["type"] == "tank":
-            if reward["value"] in data.get("tanks", []):
-                add_xp(uid, 1000)
-                text_parts.append(f"• {reward['value']} (уже есть) → +1000 XP")
+        elif reward["type"] == "tank_bundle":
+            tank_name, gold_bonus = reward["value"]
+            add_gold(uid, gold_bonus)
+            text_parts.append(f"• +{gold_bonus} 🟡 Золота")
+            if tank_name in data.get("tanks", []):
+                add_gold(uid, 350)
+                text_parts.append(f"• {tank_name} (уже в ангаре) → компенсация +350 🟡")
             else:
-                data.setdefault("tanks", []).append(reward["value"])
-                text_parts.append(f"• {reward['value']} добавлен в ангар!")
+                data.setdefault("tanks", []).append(tank_name)
+                text_parts.append(f"• Танк <b>{tank_name}</b> добавлен в ангар!")
 
     data["event_tokens"] = max(0, tokens - accumulated_cost)
     save_users()
 
     await callback.answer("Награды получены!", show_alert=True)
     result_text = "🎉 <b>Награды получены:</b>\n" + "\n".join(text_parts)
-    await callback.message.answer(result_text, parse_mode="HTML")
-    await _render_event(callback)
+    if got_container:
+        result_text += "\n\n<i>Открой контейнеры в 📦 Хранилище, чтобы увидеть анимацию и забрать призы!</i>"
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[])
+    if got_container:
+        kb.inline_keyboard.append([InlineKeyboardButton(text="📦 Перейти в Хранилище", callback_data="storage_menu")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 К ивенту", callback_data="event_menu")])
+
+    await callback.message.edit_text(result_text, parse_mode="HTML", reply_markup=kb)
 
 
 @event_router.message(Command("testevent"))
 async def cmd_test_event(message):
     if message.from_user.id not in ADMIN_IDS:
-        await message.answer(f"⛔ Тебя нет в ADMIN_IDS.\nТвой ID: {message.from_user.id}\nСписок: {ADMIN_IDS}")
+        await message.answer(f"⛔ Тебя нет в ADMIN_IDS.\nТвой ID: <code>{message.from_user.id}</code>\nСписок: <code>{ADMIN_IDS}</code>")
         return
 
     args = message.text.split()
-    amount = 255
+    amount = 800
     if len(args) > 1:
         try:
             amount = int(args[1])
         except ValueError:
-            await message.answer("❌ Использование: `/testevent <количество>`", parse_mode="Markdown")
+            await message.answer("❌ Использование: <code>/testevent &lt;количество&gt;</code>")
             return
 
     uid = str(message.from_user.id)
     if uid not in USERS:
-        await message.answer("❌ Тебя нет в базе users.json. Напиши /start")
-        return
+        USERS[uid] = default_user_data()
 
     USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + amount
     save_users()
     await message.answer(
-        f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nБаланс: <b>{USERS[uid]['event_tokens']}</b>",
-        parse_mode="HTML",
+        f"✅ Тебе начислено <b>{amount}</b> {EVENT_CURRENCY}.\nБаланс: <b>{USERS[uid]['event_tokens']}</b>"
     )
 
 
 @event_router.message(Command("reset_event"))
 async def cmd_reset_event(message):
     if message.from_user.id not in ADMIN_IDS:
-        await message.answer(f"⛔ Тебя нет в ADMIN_IDS. Список: {ADMIN_IDS}")
+        await message.answer(f"⛔ Тебя нет в ADMIN_IDS. Список: <code>{ADMIN_IDS}</code>")
         return
 
     uid = str(message.from_user.id)

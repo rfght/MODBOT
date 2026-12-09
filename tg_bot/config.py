@@ -4,6 +4,8 @@ import os
 from datetime import datetime
 from dotenv import load_dotenv
 from aiogram import Bot
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 from texts import LOCALES
 
 load_dotenv()
@@ -41,7 +43,7 @@ if GROUP_ID_VALUE:
     except ValueError:
         TARGET_CHAT_IDS.append(GROUP_ID_VALUE)
 
-bot = Bot(token=BOT_TOKEN)
+bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
@@ -75,7 +77,15 @@ MOD_NAMES = {
     "old_font": {"ru": "Старый шрифт", "be": "Стары шрыфт", "en": "Old Font"},
     "old_medals": {"ru": "Старые медали", "be": "Старыя медалі", "en": "Old Medals"},
     "old_ui": {"ru": "Старый UI ангара", "be": "Стары UI ангара", "en": "Old Hangar UI"},
+    "old_boosters": {"ru": "Старые Бустеры", "be": "Старыя Бустэры", "en": "Old Boosters"},
 }
+
+OLD_BOOSTERS_GUIDE_RU = (
+    "<b>Установка ДАННОГО мода для ПК</b> <i>(для других модов это не распространяется)</i>:\n"
+    "• Нужно открыть папку кэша игры\n"
+    "  Обычно это <code>Документы/TanksBlitz</code>\n"
+    "• Закинуть туда папку <code>image_cache</code> из архива с заменой"
+)
 
 RANKS = {
     1: ("Новичок", 0, 0, "user"), 2: ("Гость", 100, 0, "user"), 3: ("Освоившийся", 300, 0, "user"),
@@ -88,16 +98,30 @@ RANKS = {
 }
 
 CONTAINERS_DB = {
-    "ussr": {"name": "📦 Контейнер СССР", "price": 2000, "tanks": ["Т-62А", "Об. 907", "Об. 140", "Т-22 ср.", "Об. 430Б", "ИС-7", "ИС-4", "ИС-3", "КВ-4", "Т-54"]},
-    "germany": {"name": "📦 Контейнер Германии", "price": 2000, "tanks": ["Leopard 1", "E 50 M", "Kpz 50 t", "Maus", "E 100", "E 75", "VK 45.02 B", "Tiger II", "Panther II", "JgPz E 100"]},
-    "usa": {"name": "📦 Контейнер США", "price": 2000, "tanks": ["M48 Patton", "M60", "T110E5", "T57 Heavy", "T29", "T32", "T34", "Pershing", "T69", "T95E2"]},
-    "uk": {"name": "📦 Контейнер Британии", "price": 2000, "tanks": ["FV4202", "FV4005", "FV215b (183)", "Conway", "Cromwell", "Centurion 7/1", "AT 15", "Charioteer", "Black Prince", "Tortoise"]},
-    "france": {"name": "📦 Контейнер Франции", "price": 2000, "tanks": ["AMX 50 B", "AMX M4 54", "Foch B", "Batchat 25t", "AMX 13 90", "AMX 50 100", "Lorraine 40 t", "AMX 13 75", "BDR G1 B", "ARL 44"]},
-    "asia": {"name": "📦 Контейнер Азии", "price": 2000, "tanks": ["Type 5 Heavy", "STB-1", "WZ-121", "121B", "Type 61", "WZ-120", "Chi-To", "Chi-Ri", "Type 58", "Type 97 Chi-Ha"]},
-    "europe": {"name": "📦 Контейнер Европы", "price": 2000, "tanks": ["Progetto 65", "TVP T 50/51", "CS-63", "Carro 45t", "Lion", "Object 263", "T110E3", "T110E4", "FV217 Badger", "Object 705A"]},
-    "premium": {"name": "💎 Премиум контейнер", "price": 5000, "tanks": ["Object 277", "Object 907", "M60", "121B", "Carro 45t", "T95E2", "IS-6", "T26E4 SuperPershing", "Type 59", "T-34-85 Рыжий"]},
-    "top": {"name": "🏆 Топовый контейнер (10 лвл)", "price": 8000, "tanks": ["ИС-7", "Маус", "E 100", "T110E5", "T57 Heavy", "FV215B 183", "FV4005", "Object 268", "Leopard 1", "AMX 50 B"]},
-    "secret": {"name": "🕶 Секретный контейнер", "price": 10000, "tanks": ["Type 5 Heavy", "FV4005", "Object 277", "Kpz 50 t"]},
+    "trash": {"name": "🗑 Контейнер «Хлам»", "price": 120, "tanks": ["MS-1", "Pz. II", "M2 Light", "Cruiser II", "BT-2", "T-26"]},
+    "ussr": {"name": "📦 Контейнер СССР", "price": 350, "tanks": ["Т-62А", "Об. 907", "Об. 140", "Т-22 ср.", "Об. 430Б", "ИС-7", "ИС-4", "ИС-3", "КВ-4", "Т-54"]},
+    "germany": {"name": "📦 Контейнер Германии", "price": 350, "tanks": ["Leopard 1", "E 50 M", "Kpz 50 t", "Maus", "E 100", "E 75", "VK 45.02 B", "Tiger II", "Panther II", "JgPz E 100"]},
+    "usa": {"name": "📦 Контейнер США", "price": 350, "tanks": ["M48 Patton", "M60", "T110E5", "T57 Heavy", "T29", "T32", "T34", "Pershing", "T69", "T95E2"]},
+    "uk": {"name": "📦 Контейнер Британии", "price": 350, "tanks": ["FV4202", "FV4005", "FV215b (183)", "Conway", "Cromwell", "Centurion 7/1", "AT 15", "Charioteer", "Black Prince", "Tortoise"]},
+    "france": {"name": "📦 Контейнер Франции", "price": 350, "tanks": ["AMX 50 B", "AMX M4 54", "Foch B", "Batchat 25t", "AMX 13 90", "AMX 50 100", "Lorraine 40 t", "AMX 13 75", "BDR G1 B", "ARL 44"]},
+    "asia": {"name": "📦 Контейнер Азии", "price": 350, "tanks": ["Type 5 Heavy", "STB-1", "WZ-121", "121B", "Type 61", "WZ-120", "Chi-To", "Chi-Ri", "Type 58", "Type 97 Chi-Ha"]},
+    "europe": {"name": "📦 Контейнер Европы", "price": 350, "tanks": ["Progetto 65", "TVP T 50/51", "CS-63", "Carro 45t", "Lion", "Object 263", "T110E3", "T110E4", "FV217 Badger", "Object 705A"]},
+    "premium": {"name": "💎 Премиум контейнер", "price": 750, "tanks": ["Object 277", "Object 907", "M60", "121B", "Carro 45t", "T95E2", "IS-6", "T26E4 SuperPershing", "Type 59", "T-34-85 Рыжий"]},
+    "top": {"name": "🏆 Топовый контейнер (10 лвл)", "price": 1200, "tanks": ["ИС-7", "Маус", "E 100", "T110E5", "T57 Heavy", "FV215B 183", "FV4005", "Object 268", "Leopard 1", "AMX 50 B"]},
+    "secret": {"name": "🕶 Секретный контейнер", "price": 1500, "tanks": ["Type 5 Heavy", "FV4005", "Object 277", "Kpz 50 t"]},
+}
+
+GOLD_EXCHANGE_OFFERS = {
+    "pack_small": {"name": "🪙 Мешок серебра (+2 500 кредитов)", "gold_cost": 100, "credits": 2500},
+    "pack_medium": {"name": "💰 Сундук серебра (+7 000 кредитов)", "gold_cost": 250, "credits": 7000},
+    "pack_large": {"name": "🏦 Казна клана (+18 000 кредитов)", "gold_cost": 600, "credits": 18000},
+}
+
+CONSUMABLE_PACKS = {
+    "repair": {"name": "🔧 Ремкомплект (x3)", "price_credits": 600, "key": "repair", "amount": 3, "desc": "Мгновенно чинит сбитую гусеницу или боеукладку в бою."},
+    "adrenaline": {"name": "⚡ Адреналин (x3)", "price_credits": 750, "key": "adrenaline", "amount": 3, "desc": "Ускоряет следующую перезарядку и добавляет +15% к урону."},
+    "gold_shells": {"name": "🔥 Подкалиберные БП (x5)", "price_credits": 900, "key": "gold_shells", "amount": 5, "desc": "Снаряды с пробитием +35% против брони в ромбе."},
+    "full_kit": {"name": "🎒 Боевой набор «Танкист»", "price_credits": 1800, "key": "bundle", "amount": 1, "desc": "Сразу: 3 Ремкомплекта + 3 Адреналина + 6 БП снарядов."},
 }
 
 EASTER_EGGS = {
@@ -127,10 +151,13 @@ for lang_data in LOCALES.values():
 
 def default_user_data() -> dict:
     return {
-        "lang": None, "nickname": None, "xp": 0, "rank_id": 1, "downloads": 0, "ideas": 0, "questions": 0, "bans": 0,
+        "lang": None, "nickname": None, "gold": 0, "credits": 1500, "xp": 0,
+        "rank_id": 1, "downloads": 0, "ideas": 0, "questions": 0, "bans": 0,
         "achievements": [], "registered": datetime.now().strftime("%Y-%m-%d"), "appeal_pending": False,
         "tanks": ["FV215B 183"], "selected_tank": "FV215B 183", "battles": 0, "wins": 0, "losses": 0,
-        "friends": [], "friend_requests": [], "last_anim_msg": None, "containers": 0,
+        "friends": [], "friend_requests": [], "last_anim_msg": None,
+        "storage": {},
+        "consumables": {"repair": 2, "adrenaline": 2, "gold_shells": 5},
         "event_tokens": 0, "event_claimed": [],
     }
 
@@ -141,6 +168,7 @@ def load_data():
         "old_font.rar": "BQACAgIAAyEFAASo0DuCAAPRaudEoy_WaUJytv6Ax-5vHj49Zk8AAqqZAAJuI4FJZH-8dxswqq09BA",
         "old_medals.zip": "BQACAgIAAyEFAASo0DuCAAPQaudEo89jj1q6kdFa5l4mjYzZCmoAAqmZAAJuI4FJly1Z9B-lN4E9BA",
         "old_ui.rar": "BQACAgIAAyEFAASo0DuCAAPSaudEozVgaEGz-USX1kCO8mw9czsAAp-qAAJqFCBLsufG1Xs4z3E9BA",
+        "OLD_Boosters.zip": "BQACAgIAAxkBAAElXbVrGBbW2XiTwETUZH2jzVQ-ndbJtQAC3KwAAhwqqEi2LUVDsVIr-D0E",
         "container_open.gif": "CgACAgIAAxkBAAEkuYhq_rVAcm5eopqKZ30jCMZM1yKjfQACDZoAAuC5MEvOX4UijG052z0E",
     })
     try:
@@ -168,6 +196,12 @@ def load_data():
                 else:
                     base = default_user_data()
                     base.update(val)
+                    if "gold" not in val and val.get("xp", 0) > 0:
+                        base["gold"] = val["xp"]
+                    if not isinstance(base.get("storage"), dict):
+                        base["storage"] = {}
+                    if not isinstance(base.get("consumables"), dict):
+                        base["consumables"] = {"repair": 2, "adrenaline": 2, "gold_shells": 5}
                     if "lang" not in val or val["lang"] not in ["ru", "be", "en"]:
                         base["lang"] = None
                     USERS[uid] = base
