@@ -28,6 +28,9 @@ CRIT_LABELS = {
 
 ROOM_SIZES = {2: "1 на 1", 4: "2 на 2", 6: "3 на 3", 8: "4 на 4", 10: "5 на 5", 12: "6 на 6", 14: "7 на 7"}
 
+# Хранилище фоновых задач бота в PvE (uid -> asyncio.Task)
+PVE_BOT_TASKS: dict[str, asyncio.Task] = {}
+
 
 def _tank_tier(tank_name: str) -> int:
     return TANKS_DB.get(tank_name, {}).get("tier", 10)
@@ -103,7 +106,7 @@ def calculate_blitz_shot(attacker_stats, target_stats, ammo_type, attacker_stanc
     return final_dmg, new_crit, f"ОФ накрыл броню! Урон: <b>-{final_dmg}</b>{crit_note}"
 
 
-# ----------------------- PvE (без изменений, кроме золота) -----------------------
+# ----------------------- PvE -----------------------
 
 def _build_pve_keyboard(uid: str, data: dict) -> InlineKeyboardMarkup:
     cons = USERS.get(uid, {}).get("consumables", {})
@@ -211,15 +214,133 @@ async def cb_start_bot_fight(callback: CallbackQuery, state: FSMContext):
         "p_stance": "cover", "e_stance": random.choice(["cover", "angled"]),
         "p_crit": None, "e_crit": None, "p_adrenaline": False,
         "total_damage": 0, "shots_fired": 0,
+        "bot_next_attack": time.time() + random.uniform(3.0, 5.0),
     }
     await state.set_state(UserState.in_battle)
     await state.update_data(**battle_data)
     text = _render_pve_hud(battle_data, ["Разведка обнаружила цель! Твой танк стартует в укрытии."])
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=_build_pve_keyboard(uid, battle_data))
+    # Запускаем таймер атаки бота
+    _schedule_bot_attack(uid, state, callback.message.chat.id)
     await callback.answer()
 
 
+def _cancel_bot_task(uid: str):
+    task = PVE_BOT_TASKS.pop(uid, None)
+    if task and not task.done():
+        task.cancel()
+
+
+def _schedule_bot_attack(uid: str, state: FSMContext, chat_id: int):
+    """Планирует атаку бота через bot_next_attack секунд."""
+    _cancel_bot_task(uid)
+    data = None  # прочитаем в таске
+
+    async def _attacker():
+        try:
+            data = await state.get_data()
+            if not data.get("is_pve"):
+                return
+            delay = max(0.0, data.get("bot_next_attack", 0.0) - time.time())
+            await asyncio.sleep(delay)
+
+            data = await state.get_data()
+            if not data.get("is_pve"):
+                return
+            if data["p_hp"] <= 0 or data["e_hp"] <= 0:
+                return
+
+            logs = []
+            # Бот чинит модуль
+            if data.get("e_crit") and random.random() < 0.45:
+                data["e_crit"] = None
+                logs.append("Противник использовал ремкомплект и починил модуль!")
+
+            # Бот выбирает стойку
+            if data["e_hp"] < data["e_max_hp"] * 0.35 and random.random() < 0.45:
+                data["e_stance"] = "cover"
+                logs.append("Враг откатился за укрытие, но ведёт ответный огонь!")
+            elif random.random() < 0.35:
+                data["e_stance"] = "angled"
+            else:
+                data["e_stance"] = "open"
+
+            bot_ammo = "he" if data.get("p_stance") == "angled" and random.random() < 0.45 else random.choices(["ap", "he"], weights=[0.82, 0.18])[0]
+            b_dmg, b_crit, b_msg = calculate_blitz_shot(
+                data["e_stats"], data["p_stats"], bot_ammo,
+                attacker_stance=data["e_stance"], target_stance=data.get("p_stance", "open"), attacker_crit=data.get("e_crit"),
+            )
+            data["p_hp"] -= b_dmg
+            if b_crit and not data.get("p_crit"):
+                data["p_crit"] = b_crit
+            logs.append(f"Враг: {b_msg}")
+
+            # Следующая атака бота
+            base_bot_cd = min(8.0, max(3.0, data["e_stats"].get("reload", 10.0) * 0.4))
+            data["bot_next_attack"] = time.time() + base_bot_cd
+
+            if data["p_hp"] <= 0:
+                await state.update_data(**data)
+                # Создаём фиктивный callback для завершения боя
+                try:
+                    await bot.send_message(
+                        chat_id=chat_id,
+                        text=_render_pve_hud(data, logs),
+                        parse_mode="HTML",
+                    )
+                except Exception:
+                    pass
+                # Завершаем бой как поражение
+                data["total_damage"] = data.get("total_damage", 0)
+                USERS[uid]["losses"] += 1
+                USERS[uid]["battles"] += 1
+                USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + (1 if data["total_damage"] >= 800 else 0)
+                add_credits(uid, 120 + int(data["total_damage"] * 0.1))
+                save_users()
+                summary = (
+                    f"<b>ПОРАЖЕНИЕ!</b> Бот добил твой танк, пока ты бездействовал.\n\n"
+                    f"📊 Нанесено урона: <b>{data['total_damage']}</b>\n"
+                    f"⚪ Кредиты: <b>+{120 + int(data['total_damage'] * 0.1)}</b>"
+                )
+                kb = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🔄 Ещё бой", callback_data="battle_vs_bot")],
+                    [InlineKeyboardButton(text="🔙 В меню боёв", callback_data="battle_menu")],
+                ])
+                try:
+                    await bot.send_message(chat_id=chat_id, text=summary, parse_mode="HTML", reply_markup=kb)
+                except Exception:
+                    pass
+                await state.clear()
+                return
+
+            await state.update_data(**data)
+            # Обновляем сообщение через edit
+            try:
+                last_msg_id = data.get("last_hud_msg_id")
+                if last_msg_id:
+                    await bot.edit_message_text(
+                        chat_id=chat_id, message_id=last_msg_id,
+                        text=_render_pve_hud(data, logs, f"Бот перезарядился. Следующая атака: ~{base_bot_cd:.0f} сек."),
+                        parse_mode="HTML", reply_markup=_build_pve_keyboard(uid, data),
+                    )
+                else:
+                    await bot.send_message(chat_id=chat_id, text=_render_pve_hud(data, logs), parse_mode="HTML", reply_markup=_build_pve_keyboard(uid, data))
+            except Exception:
+                pass
+
+            # Перепланируем
+            _schedule_bot_attack(uid, state, chat_id)
+        except asyncio.CancelledError:
+            return
+        except Exception:
+            return
+
+    task = asyncio.create_task(_attacker())
+    PVE_BOT_TASKS[uid] = task
+
+
 async def _run_bot_turn(uid: str, data: dict) -> list[str]:
+    """Немедленный ход бота (в ответ на действие игрока)."""
     logs = []
     if data.get("e_crit") and random.random() < 0.45:
         data["e_crit"] = None
@@ -240,10 +361,13 @@ async def _run_bot_turn(uid: str, data: dict) -> list[str]:
     if b_crit and not data.get("p_crit"):
         data["p_crit"] = b_crit
     logs.append(f"Враг: {b_msg}")
+    base_bot_cd = min(8.0, max(3.0, data["e_stats"].get("reload", 10.0) * 0.4))
+    data["bot_next_attack"] = time.time() + base_bot_cd
     return logs
 
 
 async def _finish_pve_battle(callback: CallbackQuery, state: FSMContext, uid: str, data: dict, victory: bool, log_lines: list[str]):
+    _cancel_bot_task(uid)
     total_damage = data.get("total_damage", 0)
     if victory:
         gold_reward = 3 + int(min(total_damage, 1200) / 1200 * 7)  # 3..10
@@ -291,8 +415,7 @@ async def cb_pve_item(callback: CallbackQuery, state: FSMContext):
     uid = str(callback.from_user.id)
     data = await state.get_data()
     if not data.get("is_pve"):
-        await callback.answer()
-        return
+        await callback.answer(); return
     item = callback.data.replace("pve_item_", "")
     cons = USERS.get(uid, {}).setdefault("consumables", {"repair": 0, "adrenaline": 0, "gold_shells": 0})
     if item == "repair":
@@ -306,6 +429,8 @@ async def cb_pve_item(callback: CallbackQuery, state: FSMContext):
         await callback.answer("🔧 Модули отремонтированы!")
         text = _render_pve_hud(data, ["Ты использовал Ремкомплект — все повреждения устранены!"], "Ход продолжается, стреляй или меняй позицию.")
         await callback.message.edit_text(text, parse_mode="HTML", reply_markup=_build_pve_keyboard(uid, data))
+        data["last_hud_msg_id"] = callback.message.message_id
+        await state.update_data(**data)
         return
     if item == "adrenaline":
         if data.get("p_adrenaline"):
@@ -318,6 +443,8 @@ async def cb_pve_item(callback: CallbackQuery, state: FSMContext):
         await callback.answer("⚡ Адреналин активирован!")
         text = _render_pve_hud(data, ["Активирован Адреналин! Орудие заряжено мгновенно (+15% урона)."])
         await callback.message.edit_text(text, parse_mode="HTML", reply_markup=_build_pve_keyboard(uid, data))
+        data["last_hud_msg_id"] = callback.message.message_id
+        await state.update_data(**data)
 
 
 @battle_router.callback_query(F.data.startswith("pve_stance_"), UserState.in_battle)
@@ -332,12 +459,16 @@ async def cb_pve_stance(callback: CallbackQuery, state: FSMContext):
     data["p_stance"] = stance
     await callback.answer(f"Позиция: {STANCE_LABELS.get(stance, stance)}")
     logs = [f"Ты сменил позицию: <b>{STANCE_LABELS.get(stance, stance)}</b>."]
-    logs.extend(await _run_bot_turn(uid, data))
-    if data["p_hp"] <= 0:
+    # Смена позиции не даёт боту мгновенного удара — только если его таймер истёк
+    if data.get("p_hp", 0) <= 0:
         await _finish_pve_battle(callback, state, uid, data, False, logs); return
     await state.update_data(**data)
     text = _render_pve_hud(data, logs)
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=_build_pve_keyboard(uid, data))
+    data["last_hud_msg_id"] = callback.message.message_id
+    await state.update_data(**data)
+    # Перепланируем атаку бота (чтобы не сработала прямо сейчас)
+    _schedule_bot_attack(uid, state, callback.message.chat.id)
 
 
 @battle_router.callback_query(F.data.startswith("pve_shoot_"), UserState.in_battle)
@@ -372,22 +503,31 @@ async def cb_pve_shoot(callback: CallbackQuery, state: FSMContext):
     logs = [f"Ты: {msg}"]
     if data["e_hp"] <= 0:
         await _finish_pve_battle(callback, state, uid, data, True, logs); return
-    logs.extend(await _run_bot_turn(uid, data))
-    if data["p_hp"] <= 0:
-        await _finish_pve_battle(callback, state, uid, data, False, logs); return
+
+    # Игрок выстрелил — отменяем запланированную атаку бота (если он ещё не выстрелил)
+    _cancel_bot_task(uid)
+
     base_cd = min(6.0, max(2.0, data["p_stats"].get("reload", 10.0) * 0.35))
     if data.get("p_crit") == "ammo":
         base_cd *= 1.35
     if data.get("p_adrenaline"):
         base_cd *= 0.70; data["p_adrenaline"] = False
     data["p_reload_ready"] = time.time() + base_cd
+
+    if data["p_hp"] <= 0:
+        await _finish_pve_battle(callback, state, uid, data, False, logs); return
+
     await state.update_data(**data)
-    text = _render_pve_hud(data, logs, f"⏱ Перезарядка орудия: {base_cd:.1f} сек.")
+    text = _render_pve_hud(data, logs, f"⏱ Перезарядка орудия: {base_cd:.1f} сек. Бот атакует через ~{max(0, data.get('bot_next_attack', now) - now):.0f} сек.")
     await callback.message.edit_text(text, parse_mode="HTML", reply_markup=_build_pve_keyboard(uid, data))
+    data["last_hud_msg_id"] = callback.message.message_id
+    await state.update_data(**data)
+    _schedule_bot_attack(uid, state, callback.message.chat.id)
 
 
 @battle_router.callback_query(F.data == "pve_surrender", UserState.in_battle)
 async def cb_pve_surrender(callback: CallbackQuery, state: FSMContext):
+    _cancel_bot_task(str(callback.from_user.id))
     await callback.answer("Ты сдался")
     uid = str(callback.from_user.id)
     USERS[uid]["losses"] += 1
@@ -442,12 +582,18 @@ async def _create_room_common(callback: CallbackQuery, state: FSMContext, friend
     ])
     prefix = "🤝 Дружеская комната" if friendly else "🏠 Комната"
     size_label = ROOM_SIZES.get(max_players, f"{max_players // 2} на {max_players // 2}")
+    if friendly:
+        tier_note = "<i>Уровень танка не ограничен — можно играть на любом.</i>"
+    else:
+        min_tier = max(1, player_tier - 1)
+        max_tier = min(10, player_tier + 1)
+        tier_note = f"<i>Допускаются танки уровня {min_tier}–{max_tier}.</i>"
     await callback.message.edit_text(
         f"{prefix}: <code>{code}</code>\n"
         f"Формат: <b>{size_label}</b>\n"
         f"Игроков: 1/{max_players}\n"
         f"Твой танк: <b>{player_tank}</b> (T{player_tier})\n\n"
-        f"<i>Допускаются танки уровня {player_tier - 1}–{player_tier + 1}.</i>",
+        f"{tier_note}",
         parse_mode="HTML", reply_markup=kb,
     )
     await callback.answer()
@@ -567,7 +713,8 @@ async def process_code(message: Message, state: FSMContext):
         host_tier = room.get("host_tier", my_tier)
         if not _tier_ok(my_tier, host_tier):
             await message.answer(
-                f"❌ Твой танк <b>{my_tank}</b> (T{my_tier}) не подходит: допускаются уровни {host_tier - 1}–{host_tier + 1}.\n"
+                f"❌ Твой танк <b>{my_tank}</b> (T{my_tier}) не подходит: допускаются уровни "
+                f"{max(1, host_tier - 1)}–{min(10, host_tier + 1)}.\n"
                 f"<i>Для разных уровней — Дружеский бой.</i>", parse_mode="HTML",
             ); return
     room["players"].append(uid)
@@ -586,7 +733,9 @@ async def cb_list_rooms(callback: CallbackQuery):
     for c, r in open_rooms.items():
         kind = "🤝" if r.get("friendly") else "⚔️"
         size = ROOM_SIZES.get(r["max_players"], f"{r['max_players'] // 2} на {r['max_players'] // 2}")
-        lines.append(f"{kind} <code>{c}</code> | {len(r['players'])}/{r['max_players']} | {size} | T{r.get('host_tier', '?')}±1")
+        host_tier = r.get("host_tier", "?")
+        tier_label = "любой" if r.get("friendly") else f"T{host_tier}±1"
+        lines.append(f"{kind} <code>{c}</code> | {len(r['players'])}/{r['max_players']} | {size} | {tier_label}")
     await callback.message.edit_text("\n".join(lines), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="battle_menu")]]))
     await callback.answer()
 
@@ -711,12 +860,10 @@ async def cb_pvp_stance(callback: CallbackQuery):
     room = ROOMS[code]
     if room["hp"].get(uid, 0) <= 0:
         await callback.answer("Ты уничтожен.", show_alert=True); return
-    # смена позиции без кулдауна, но при сбитой гусенице нельзя
     if room.get("crits", {}).get(uid) == "track":
         await callback.answer("💥 Гусеница сбита — сменить позицию нельзя.", show_alert=True); return
     room["stance"][uid] = stance
     await callback.answer(f"Позиция: {STANCE_LABELS.get(stance, stance)}")
-    # всем сообщим
     text = f"{get_display_name(uid)} занял позицию: <b>{STANCE_LABELS.get(stance, stance)}</b>."
     for p in room["players"]:
         if room["hp"].get(p, 0) <= 0:
@@ -791,7 +938,6 @@ async def cb_pvp_target(callback: CallbackQuery):
     room["damage_dealt"][uid] = room["damage_dealt"].get(uid, 0) + dmg
     if crit:
         room.setdefault("crits", {})[target_id] = crit
-    # кулдаун
     cd = min(6.0, max(2.0, room["stats"][uid].get("reload", 10.0) * 0.35))
     room["reload"][uid] = now + cd
     rem_hp = max(0, room["hp"][target_id])
