@@ -47,6 +47,16 @@ MOD_FILES_MAP = {
     "old_boosters": ("OLD_Boosters.zip", "v1.0"),
 }
 
+OLD_FONT_DETAILS_RU = (
+    "Это мод не тот, что лежит на сайте For Blitz, это наш отдельный мод, "
+    "нам пришлось его сделать потому что тот что на сайте не совсем корректно работает"
+)
+
+OLD_MEDALS_DETAILS_RU = (
+    "Это мод не тот, что лежит на сайте For Blitz, это наш отдельный мод, "
+    "потому что мы считаем медальки должны быть со значками Wot Blitz, то есть как было года 2 назад"
+)
+
 
 @mods_help_router.message(F.text.in_([LOCALES["ru"]["btn_mods"], LOCALES["be"]["btn_mods"], LOCALES["en"]["btn_mods"]]))
 async def btn_mods(message: Message, state: FSMContext):
@@ -62,6 +72,14 @@ async def cb_mod_any(callback: CallbackQuery):
     uid = str(callback.from_user.id)
     if is_banned(uid)[0]:
         await callback.answer("Вы забанены", show_alert=True)
+        return
+    if callback.data == "mod_old_font_info":
+        await callback.answer()
+        await callback.message.answer(OLD_FONT_DETAILS_RU)
+        return
+    if callback.data == "mod_old_medals_info":
+        await callback.answer()
+        await callback.message.answer(OLD_MEDALS_DETAILS_RU)
         return
     if callback.data == "mod_old_ui_info":
         await callback.answer()
@@ -127,7 +145,7 @@ async def receive_fun(message: Message, state: FSMContext):
     await state.clear()
     uid = str(message.from_user.id)
     user = message.from_user
-    header = f"<b>Прикол от пользователя!</b>\n👤 {user.full_name} (@{user.username})\n🆔 <code>{user.id}</code>\n\n"
+    header = f"<b>Прикол от игрока</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n\n"
     await forward_to_admins(message, header)
     add_gold(uid, 5)
     await message.answer(tr(uid, "fun_thanks"), reply_markup=get_main_keyboard(uid))
@@ -163,7 +181,7 @@ async def receive_mod_suggestion(message: Message, state: FSMContext):
     await state.clear()
     uid = str(message.from_user.id)
     user = message.from_user
-    header = f"<b>Новая идея от пользователя!</b>\n👤 {user.full_name} (@{user.username})\n🆔 <code>{user.id}</code>\n\n"
+    header = f"<b>Новая идея от игрока</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n\n"
     await forward_to_admins(message, header)
     if uid not in USERS:
         USERS[uid] = default_user_data()
@@ -197,7 +215,7 @@ async def receive_bug_report(message: Message, state: FSMContext):
         return
     await state.clear()
     user = message.from_user
-    header = f"<b>[ОШИБКА] Сообщение об ошибке</b>\n👤 {user.full_name} (@{user.username})\n🆔 <code>{user.id}</code>\n\n"
+    header = f"<b>[ОШИБКА] Репорт от игрока</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n\n"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text=tr(uid, "btn_report_fixed"), callback_data=f"bug_fixed_{uid}")]]
     )
@@ -227,8 +245,8 @@ async def receive_question(message: Message, state: FSMContext):
     uid = str(message.from_user.id)
     user = message.from_user
     header = (
-        f"<b>Вопрос от пользователя!</b>\n👤 {user.full_name} (@{user.username})\n🆔 <code>{user.id}</code>\n\n"
-        f"Ответьте на это сообщение (Reply), чтобы отправить ответ пользователю"
+        f"<b>Вопрос от игрока</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n\n"
+        f"Ответь реплаем на это сообщение, чтобы отправить ответ"
     )
     if not TARGET_CHAT_IDS:
         await message.answer(tr(uid, "question_no_group"))
@@ -264,7 +282,7 @@ async def receive_team_apply(message: Message, state: FSMContext):
     await state.clear()
     uid = str(message.from_user.id)
     user = message.from_user
-    header = f"<b>📝 Анкета в команду!</b>\n👤 {user.full_name} (@{user.username})\n🆔 <code>{user.id}</code>\n\n"
+    header = f"<b>Анкета в команду</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n\n"
     if TARGET_CHAT_IDS:
         for chat_id in TARGET_CHAT_IDS:
             try:
@@ -286,7 +304,7 @@ async def cb_bug_fixed(callback: CallbackQuery):
         await bot.send_message(int(target_id), tr(target_id, "bug_report_fixed"))
     except Exception:
         pass
-    await callback.message.edit_text(callback.message.text + "\n\n✅ <b>Статус: Исправлено</b>", parse_mode="HTML")
+    await callback.message.edit_text(callback.message.text + "\n\n<b>Статус: Исправлено</b>", parse_mode="HTML")
     await callback.answer("Уведомлен!")
 
 
@@ -311,8 +329,8 @@ async def receive_appeal(message: Message, state: FSMContext):
     save_users()
     user = message.from_user
     header = (
-        f"<b>🔓 Заявка на разбан!</b>\n👤 {user.full_name} (@{user.username})\n🆔 <code>{user.id}</code>\n"
-        f"Причина: {message.text}\n\n<i>Ответьте на это сообщение (Reply), чтобы разбанить.</i>"
+        f"<b>Заявка на разбан</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n"
+        f"Причина: {message.text}\n\n<i>Ответь реплаем на это сообщение, чтобы разбанить.</i>"
     )
     if TARGET_CHAT_IDS:
         for chat_id in TARGET_CHAT_IDS:
@@ -356,7 +374,7 @@ async def cb_help_any(callback: CallbackQuery):
     await callback.answer()
     key = f"{callback.data}_text"
     back_kb = InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_help")]]
+        inline_keyboard=[[InlineKeyboardButton(text="Назад", callback_data="back_to_help")]]
     )
     await callback.message.edit_text(tr(uid, key), parse_mode="HTML", reply_markup=back_kb)
 
@@ -393,7 +411,7 @@ async def cb_misc_any(callback: CallbackQuery):
         return
     await callback.answer()
     back_kb = InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_misc")]]
+        inline_keyboard=[[InlineKeyboardButton(text="Назад", callback_data="back_to_misc")]]
     )
     if callback.data == "misc_dev":
         await callback.message.edit_text(tr(uid, "dev_text"), parse_mode="HTML", reply_markup=back_kb)
@@ -408,7 +426,7 @@ async def cb_misc_any(callback: CallbackQuery):
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [InlineKeyboardButton(text=tr(uid, "apply_team_btn"), callback_data="apply_team")],
-                    [InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_misc")],
+                    [InlineKeyboardButton(text="Назад", callback_data="back_to_misc")],
                 ]
             ),
         )

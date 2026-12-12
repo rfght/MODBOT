@@ -73,7 +73,7 @@ async def cb_shop_exchange_menu(callback: CallbackQuery):
     for offer_id, offer in GOLD_EXCHANGE_OFFERS.items():
         kb.inline_keyboard.append([
             InlineKeyboardButton(
-                text=f"{offer['name']} — {offer['gold_cost']} 🟡",
+                text=f"{offer['name']}, {offer['gold_cost']} 🟡",
                 callback_data=f"buy_exchange_{offer_id}",
             )
         ])
@@ -115,7 +115,7 @@ async def cb_shop_consumables_menu(callback: CallbackQuery):
     for pack_id, pack in CONSUMABLE_PACKS.items():
         kb.inline_keyboard.append([
             InlineKeyboardButton(
-                text=f"{pack['name']} — {pack['price_credits']} ⚪",
+                text=f"{pack['name']}, {pack['price_credits']} ⚪",
                 callback_data=f"buy_cons_{pack_id}",
             )
         ])
