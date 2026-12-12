@@ -16,9 +16,9 @@ from utils import add_credits, add_gold, get_display_name, tr, unlock_achievemen
 battle_router = Router()
 
 STANCE_LABELS = {
-    "cover": "В укрытии",
-    "angled": "Ромб",
-    "open": "На открытой",
+    "cover": "🛡 В укрытии",
+    "angled": "📐 Ромб (танкование)",
+    "open": "🎯 Выкат на позицию",
 }
 
 DIFFICULTY_LABELS = {
@@ -28,7 +28,7 @@ DIFFICULTY_LABELS = {
 }
 
 CRIT_LABELS = {
-    "track": "Сбита гусеница (позицию не сменить)",
+    "track": "Сбита гусеница (нельзя сменить позицию)",
     "gun": "Повреждено орудие (-25% точности)",
     "ammo": "Повреждена боеукладка (+35% КД)",
 }
@@ -59,7 +59,7 @@ def _hp_bar(current: int, maximum: int, length: int = 10) -> str:
     maximum = max(1, maximum)
     ratio = max(0.0, min(1.0, current / maximum))
     filled = int(round(ratio * length))
-    return "#" * filled + "." * (length - filled)
+    return "🟩" * filled + "⬛" * (length - filled)
 
 
 async def _safe_edit_or_send(chat_id: int, msg_id: int | None, text: str, reply_markup=None):
@@ -111,7 +111,7 @@ def calculate_blitz_shot(
         miss_chance += 0.18
 
     if random.random() < max(0.02, min(0.65, miss_chance)):
-        return 0, None, "Промах, снаряд мимо."
+        return 0, None, "Промах, снаряд прошёл мимо корпуса."
 
     pen_mult = random.uniform(0.92, 1.08)
     if difficulty == "hard":
@@ -145,22 +145,22 @@ def calculate_blitz_shot(
     if ammo_type in ("ap", "apcr"):
         if effective_pen < effective_armor:
             if effective_pen >= effective_armor * 0.85 and random.random() < 0.25:
-                return 0, "track", f"Рикошет ({int(effective_armor)} мм), сбита гусеница."
-            return 0, None, f"Не пробил ({int(effective_armor)} мм)."
+                return 0, "track", f"Рикошет от брони ({int(effective_armor)} мм), сбита гусеница."
+            return 0, None, f"Рикошет / Не пробил, приведённая броня {int(effective_armor)} мм."
         final_dmg = max(25 if difficulty == "easy" else 50, int(attacker_stats["damage"] * dmg_mult))
         crit_prob = 0.08 if difficulty == "easy" else (0.25 if difficulty == "hard" else 0.18)
         if random.random() < crit_prob:
             new_crit = random.choice(["track", "gun", "ammo"])
-        ammo_name = "БП" if ammo_type == "apcr" else "ББ"
+        ammo_name = "БП (Голда)" if ammo_type == "apcr" else "ББ"
         crit_note = f" + {CRIT_LABELS[new_crit]}" if new_crit else ""
-        return final_dmg, new_crit, f"Пробитие ({ammo_name}): <b>-{final_dmg}</b>{crit_note}"
+        return final_dmg, new_crit, f"Пробитие ({ammo_name}), урон: <b>-{final_dmg}</b>{crit_note}"
 
     splash_ratio = 0.45 if effective_pen < effective_armor else 0.72
     final_dmg = max(20 if difficulty == "easy" else 35, int(attacker_stats["damage"] * splash_ratio * dmg_mult))
     if random.random() < 0.25:
         new_crit = random.choice(["track", "gun"])
     crit_note = f" + {CRIT_LABELS[new_crit]}" if new_crit else ""
-    return final_dmg, new_crit, f"ОФ: <b>-{final_dmg}</b>{crit_note}"
+    return final_dmg, new_crit, f"ОФ накрыл броню, урон: <b>-{final_dmg}</b>{crit_note}"
 
 
 def _build_pve_keyboard(uid: str, data: dict) -> InlineKeyboardMarkup:
@@ -171,23 +171,23 @@ def _build_pve_keyboard(uid: str, data: dict) -> InlineKeyboardMarkup:
     p_crit = data.get("p_crit")
     adr_active = data.get("p_adrenaline", False)
     in_cover = data.get("p_stance") == "cover"
-    cover_btn_text = "Выехать из укрытия" if in_cover else "В укрытие"
+    cover_btn_text = "🎯 Выехать из укрытия" if in_cover else "🛡 В укрытие"
 
     rows = [
         [
             InlineKeyboardButton(text="ББ", callback_data="pve_shoot_ap"),
-            InlineKeyboardButton(text=f"БП ({gold_shells})", callback_data="pve_shoot_apcr"),
+            InlineKeyboardButton(text=f"БП Голда ({gold_shells})", callback_data="pve_shoot_apcr"),
             InlineKeyboardButton(text="ОФ", callback_data="pve_shoot_he"),
         ],
         [
-            InlineKeyboardButton(text="Ромб", callback_data="pve_stance_angled"),
+            InlineKeyboardButton(text="📐 Ромб", callback_data="pve_stance_angled"),
             InlineKeyboardButton(text=cover_btn_text, callback_data="pve_stance_toggle_cover"),
         ],
         [
-            InlineKeyboardButton(text=f"Ремкомплект ({repairs})" + (" !" if p_crit else ""), callback_data="pve_item_repair"),
-            InlineKeyboardButton(text=f"Адреналин ({adrenalines})" + (" +" if adr_active else ""), callback_data="pve_item_adrenaline"),
+            InlineKeyboardButton(text=f"🔧 Ремкомплект ({repairs})" + (" ❗" if p_crit else ""), callback_data="pve_item_repair"),
+            InlineKeyboardButton(text=f"⚡ Адреналин ({adrenalines})" + (" ✅" if adr_active else ""), callback_data="pve_item_adrenaline"),
         ],
-        [InlineKeyboardButton(text="Сдаться", callback_data="pve_surrender")],
+        [InlineKeyboardButton(text="🏳️ Сдаться", callback_data="pve_surrender")],
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -203,24 +203,24 @@ def _render_pve_hud(data: dict, log_lines: list[str], extra_note: str = "") -> s
 
     status_lines = []
     if data.get("p_crit"):
-        status_lines.append(f"Твой крит: {CRIT_LABELS[data['p_crit']]}")
+        status_lines.append(f"⚠️ Твой крит: {CRIT_LABELS[data['p_crit']]}")
     if data.get("p_adrenaline"):
-        status_lines.append("Активен Адреналин")
+        status_lines.append("⚡ Активен Адреналин (+15% урон, ускорено КД)")
     if data.get("e_crit"):
         status_lines.append(f"Крит врага: {CRIT_LABELS[data['e_crit']]}")
 
-    log_block = "\n".join(log_lines[-6:]) if log_lines else "Бой начался."
+    log_block = "\n".join(log_lines[-6:]) if log_lines else "Бой начался, занимай позицию или стреляй."
     status_block = ("\n" + "\n".join(status_lines)) if status_lines else ""
     note_block = f"\n<i>{extra_note}</i>" if extra_note else ""
 
     return (
-        f"<b>Бой vs Бот ({diff_label})</b>\n\n"
-        f"<b>{data['p_tank']}</b> (Ты)\n"
+        f"<b>Тактический бой vs Бот ({diff_label})</b>\n\n"
+        f"🛡 <b>{data['p_tank']}</b> (Ты)\n"
         f"{_hp_bar(p_hp, p_max)} <b>{p_hp}/{p_max} HP</b> | {p_stance}\n\n"
-        f"<b>{data['e_tank']}</b> (Бот)\n"
+        f"🎯 <b>{data['e_tank']}</b> (Противник)\n"
         f"{_hp_bar(e_hp, e_max)} <b>{e_hp}/{e_max} HP</b> | {e_stance}"
         f"{status_block}\n\n"
-        f"<b>Лог:</b>\n{log_block}{note_block}"
+        f"<b>События хода:</b>\n{log_block}{note_block}"
     )
 
 
@@ -241,7 +241,7 @@ async def cb_battle_menu(callback: CallbackQuery, state: FSMContext):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=tr(uid, "battle_bot"), callback_data="battle_vs_bot")],
         [InlineKeyboardButton(text=tr(uid, "battle_create"), callback_data="create_room")],
-        [InlineKeyboardButton(text="Дружеский бой", callback_data="create_friendly_room")],
+        [InlineKeyboardButton(text="🤝 Дружеский бой", callback_data="create_friendly_room")],
         [InlineKeyboardButton(text=tr(uid, "battle_join"), callback_data="join_by_code")],
         [InlineKeyboardButton(text=tr(uid, "battle_list"), callback_data="list_rooms")],
         [InlineKeyboardButton(text=tr(uid, "battle_back"), callback_data="back_to_profile")],
@@ -256,7 +256,7 @@ async def cb_battle_vs_bot(callback: CallbackQuery, state: FSMContext):
         [InlineKeyboardButton(text="Простой", callback_data="bot_diff_easy")],
         [InlineKeyboardButton(text="Средний", callback_data="bot_diff_medium")],
         [InlineKeyboardButton(text="Сложный", callback_data="bot_diff_hard")],
-        [InlineKeyboardButton(text="Назад", callback_data="battle_menu")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="battle_menu")],
     ])
     await callback.message.edit_text("<b>Бой с ботом</b>\n\nВыбери сложность:", parse_mode="HTML", reply_markup=kb)
     await callback.answer()
@@ -279,9 +279,9 @@ async def cb_bot_diff(callback: CallbackQuery, state: FSMContext):
             text=f"{tank} (T{st.get('tier', '?')} | HP:{st.get('hp', '?')} | Урон:{st.get('damage', '?')})",
             callback_data=f"start_bot_fight_{diff}_{tank}",
         )])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="Назад", callback_data="battle_vs_bot")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="🔙 Назад", callback_data="battle_vs_bot")])
     await callback.message.edit_text(
-        f"<b>Бой с ботом ({DIFFICULTY_LABELS[diff]})</b>\n\nВыбери танк:",
+        f"<b>Бой с ботом ({DIFFICULTY_LABELS[diff]})</b>\n\nВыбери танк из ангара, противник подбирается по уровню ±1.",
         parse_mode="HTML",
         reply_markup=kb,
     )
@@ -330,7 +330,7 @@ async def cb_start_bot_fight(callback: CallbackQuery, state: FSMContext):
         "p_adrenaline": False,
         "total_damage": 0,
         "shots_fired": 0,
-        "logs": ["Бой начался, оба танка в укрытии."],
+        "logs": ["Разведка обнаружила цель, оба танка в укрытии."],
         "last_hud_msg_id": hud_msg_id,
         "bot_next_attack": time.time() + (5.5 if diff == "easy" else (3.5 if diff == "hard" else 4.5)),
     }
@@ -362,7 +362,7 @@ def _bot_decide_stance(data: dict, diff: str, logs: list[str]):
     elif diff == "hard":
         if data["e_hp"] < data["e_max_hp"] * 0.30 and random.random() < 0.55:
             data["e_stance"] = "cover"
-            logs.append("Бот откатился в укрытие.")
+            logs.append("Противник откатился за укрытие.")
         elif random.random() < 0.50:
             data["e_stance"] = "angled"
         else:
@@ -370,7 +370,7 @@ def _bot_decide_stance(data: dict, diff: str, logs: list[str]):
     else:
         if data["e_hp"] < data["e_max_hp"] * 0.35 and random.random() < 0.45:
             data["e_stance"] = "cover"
-            logs.append("Бот ушёл в укрытие.")
+            logs.append("Противник откатился за укрытие.")
         elif random.random() < 0.35:
             data["e_stance"] = "angled"
         else:
@@ -401,7 +401,7 @@ def _schedule_bot_attack(uid: str, state: FSMContext, chat_id: int):
             repair_chance = 0.15 if diff == "easy" else (0.75 if diff == "hard" else 0.45)
             if data.get("e_crit") and random.random() < repair_chance:
                 data["e_crit"] = None
-                logs.append("Бот починил модуль.")
+                logs.append("Противник использовал ремкомплект и починил модуль.")
 
             _bot_decide_stance(data, diff, logs)
 
@@ -424,7 +424,7 @@ def _schedule_bot_attack(uid: str, state: FSMContext, chat_id: int):
             data["p_hp"] -= b_dmg
             if b_crit and not data.get("p_crit"):
                 data["p_crit"] = b_crit
-            logs.append(f"Бот: {b_msg}")
+            logs.append(f"Враг: {b_msg}")
             data["logs"] = logs[-6:]
 
             if diff == "easy":
@@ -448,11 +448,13 @@ def _schedule_bot_attack(uid: str, state: FSMContext, chat_id: int):
                 await state.clear()
                 summary = (
                     _render_pve_hud(data, data["logs"])
-                    + f"\n\n<b>ПОРАЖЕНИЕ</b>\nУрон: <b>{total_damage}</b>\nКредиты: <b>+{credits_reward}</b>"
+                    + f"\n\n<b>ПОРАЖЕНИЕ</b>, твой танк подбит.\n\n"
+                    f"📊 Нанесено урона: <b>{total_damage}</b>\n"
+                    f"⚪ Кредиты: <b>+{credits_reward}</b>"
                 )
                 kb = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="Ещё бой", callback_data="battle_vs_bot")],
-                    [InlineKeyboardButton(text="В меню боёв", callback_data="battle_menu")],
+                    [InlineKeyboardButton(text="🔄 Ещё бой", callback_data="battle_vs_bot")],
+                    [InlineKeyboardButton(text="🔙 В меню боёв", callback_data="battle_menu")],
                 ])
                 await _safe_edit_or_send(chat_id, msg_id, summary, reply_markup=kb)
                 return
@@ -496,10 +498,10 @@ async def _finish_pve_battle(callback: CallbackQuery, state: FSMContext, uid: st
         save_users()
         unlock_achievement(uid, "first_win")
         summary = (
-            f"<b>ПОБЕДА</b>\nВражеский <b>{data['e_tank']}</b> уничтожен.\n\n"
-            f"Урон: <b>{total_damage}</b>\n"
-            f"Золото: <b>+{gold_reward}</b>\n"
-            f"Кредиты: <b>+{credits_reward}</b>"
+            f"<b>ПОБЕДА</b>, вражеский <b>{data['e_tank']}</b> уничтожен.\n\n"
+            f"📊 Нанесено урона: <b>{total_damage}</b>\n"
+            f"🟡 Золото: <b>+{gold_reward}</b>\n"
+            f"⚪ Кредиты: <b>+{credits_reward}</b>"
         )
     else:
         credits_reward = 120 + int(total_damage * 0.1)
@@ -510,15 +512,15 @@ async def _finish_pve_battle(callback: CallbackQuery, state: FSMContext, uid: st
             USERS[uid]["event_tokens"] = USERS[uid].get("event_tokens", 0) + tokens
         save_users()
         summary = (
-            f"<b>ПОРАЖЕНИЕ</b>\nТвой танк уничтожен.\n\n"
-            f"Урон: <b>{total_damage}</b>\n"
-            f"Кредиты: <b>+{credits_reward}</b>"
+            f"<b>ПОРАЖЕНИЕ</b>, твой танк подбит.\n\n"
+            f"📊 Нанесено урона: <b>{total_damage}</b>\n"
+            f"⚪ Кредиты: <b>+{credits_reward}</b>"
         )
 
     full_text = "\n".join(log_lines[-6:]) + "\n\n" + summary
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Ещё бой", callback_data="battle_vs_bot")],
-        [InlineKeyboardButton(text="В меню боёв", callback_data="battle_menu")],
+        [InlineKeyboardButton(text="🔄 Ещё бой", callback_data="battle_vs_bot")],
+        [InlineKeyboardButton(text="🔙 В меню боёв", callback_data="battle_menu")],
     ])
     msg_id = data.get("last_hud_msg_id") or callback.message.message_id
     await _safe_edit_or_send(callback.message.chat.id, msg_id, full_text, reply_markup=kb)
@@ -538,7 +540,7 @@ async def cb_pve_item(callback: CallbackQuery, state: FSMContext):
 
     if item == "repair":
         if not data.get("p_crit"):
-            await callback.answer("Модули целы.", show_alert=True)
+            await callback.answer("Модули целы, ремонт не требуется.", show_alert=True)
             return
         if cons.get("repair", 0) <= 0:
             await callback.answer("Ремкомплекты закончились.", show_alert=True)
@@ -546,18 +548,18 @@ async def cb_pve_item(callback: CallbackQuery, state: FSMContext):
         cons["repair"] -= 1
         save_users()
         data["p_crit"] = None
-        logs.append("Ты починил модули.")
+        logs.append("Ты использовал Ремкомплект и починил модули.")
         data["logs"] = logs[-6:]
         data["last_hud_msg_id"] = callback.message.message_id
         await state.update_data(**data)
-        await callback.answer("Отремонтировано")
-        text = _render_pve_hud(data, data["logs"], "Модули восстановлены.")
+        await callback.answer("🔧 Модули отремонтированы")
+        text = _render_pve_hud(data, data["logs"], "Ход продолжается, стреляй или меняй позицию.")
         await _safe_edit_or_send(callback.message.chat.id, data["last_hud_msg_id"], text, reply_markup=_build_pve_keyboard(uid, data))
         return
 
     if item == "adrenaline":
         if data.get("p_adrenaline"):
-            await callback.answer("Адреналин уже включён.", show_alert=True)
+            await callback.answer("Адреналин уже активирован.", show_alert=True)
             return
         if cons.get("adrenaline", 0) <= 0:
             await callback.answer("Адреналин закончился.", show_alert=True)
@@ -566,12 +568,12 @@ async def cb_pve_item(callback: CallbackQuery, state: FSMContext):
         save_users()
         data["p_adrenaline"] = True
         data["p_reload_ready"] = 0.0
-        logs.append("Включён Адреналин.")
+        logs.append("Активирован Адреналин, орудие заряжено (+15% урона).")
         data["logs"] = logs[-6:]
         data["last_hud_msg_id"] = callback.message.message_id
         await state.update_data(**data)
-        await callback.answer("Адреналин активен")
-        text = _render_pve_hud(data, data["logs"], "Орудие готово к выстрелу.")
+        await callback.answer("⚡ Адреналин активирован")
+        text = _render_pve_hud(data, data["logs"])
         await _safe_edit_or_send(callback.message.chat.id, data["last_hud_msg_id"], text, reply_markup=_build_pve_keyboard(uid, data))
 
 
@@ -583,7 +585,7 @@ async def cb_pve_stance(callback: CallbackQuery, state: FSMContext):
         await callback.answer()
         return
     if data.get("p_crit") == "track":
-        await callback.answer("Гусеница сбита, нужен ремкомплект.", show_alert=True)
+        await callback.answer("💥 Гусеница сбита, сначала нужен ремкомплект.", show_alert=True)
         return
 
     action = callback.data.replace("pve_stance_", "")
@@ -596,7 +598,7 @@ async def cb_pve_stance(callback: CallbackQuery, state: FSMContext):
             log_line = "Ты спрятался в укрытие."
     else:
         stance = action
-        log_line = f"Позиция: {STANCE_LABELS.get(stance, stance)}."
+        log_line = f"Ты сменил позицию: <b>{STANCE_LABELS.get(stance, stance)}</b>."
 
     data["p_stance"] = stance
     logs = list(data.get("logs", []))
@@ -622,14 +624,14 @@ async def cb_pve_shoot(callback: CallbackQuery, state: FSMContext):
     now = time.time()
     rem = data.get("p_reload_ready", 0.0) - now
     if rem > 0:
-        await callback.answer(f"Перезарядка: {rem:.1f} сек.", show_alert=True)
+        await callback.answer(f"⏱ Перезарядка: ещё {rem:.1f} сек.", show_alert=True)
         return
 
     ammo = callback.data.replace("pve_shoot_", "")
     if ammo == "apcr":
         cons = USERS.get(uid, {}).setdefault("consumables", {"repair": 0, "adrenaline": 0, "gold_shells": 0})
         if cons.get("gold_shells", 0) <= 0:
-            await callback.answer("БП закончились.", show_alert=True)
+            await callback.answer("🔥 Голдовые снаряды закончились.", show_alert=True)
             return
         cons["gold_shells"] -= 1
         save_users()
@@ -672,7 +674,7 @@ async def cb_pve_shoot(callback: CallbackQuery, state: FSMContext):
     data["p_reload_ready"] = time.time() + base_cd
 
     await state.update_data(**data)
-    text = _render_pve_hud(data, data["logs"], f"Перезарядка: {base_cd:.1f} сек.")
+    text = _render_pve_hud(data, data["logs"], f"⏱ Перезарядка орудия: {base_cd:.1f} сек.")
     await _safe_edit_or_send(callback.message.chat.id, data["last_hud_msg_id"], text, reply_markup=_build_pve_keyboard(uid, data))
     _schedule_bot_attack(uid, state, callback.message.chat.id)
 
@@ -686,7 +688,7 @@ async def cb_pve_surrender(callback: CallbackQuery, state: FSMContext):
     USERS[uid]["battles"] += 1
     save_users()
     await state.clear()
-    await callback.message.edit_text("Ты вышел из боя.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="В меню", callback_data="battle_menu")]]))
+    await callback.message.edit_text("🏳️ Ты вышел из боя.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В меню", callback_data="battle_menu")]]))
 
 
 # ----------------------- PvP -----------------------
@@ -696,7 +698,7 @@ async def cb_create_room(callback: CallbackQuery, state: FSMContext):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="1 на 1", callback_data="create_2")],
         [InlineKeyboardButton(text="2 на 2", callback_data="create_4")],
-        [InlineKeyboardButton(text="Назад", callback_data="battle_menu")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="battle_menu")],
     ])
     await state.set_state(UserState.choosing_size)
     await callback.message.edit_text("Выбери формат:", reply_markup=kb)
@@ -708,7 +710,7 @@ async def cb_create_friendly_room(callback: CallbackQuery, state: FSMContext):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="1 на 1", callback_data="create_fr_2")],
         [InlineKeyboardButton(text="2 на 2", callback_data="create_fr_4")],
-        [InlineKeyboardButton(text="Назад", callback_data="battle_menu")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="battle_menu")],
     ])
     await state.set_state(UserState.choosing_size)
     await callback.message.edit_text("Дружеский бой. Выбери формат:", reply_markup=kb)
@@ -738,12 +740,12 @@ async def cb_create_size(callback: CallbackQuery, state: FSMContext):
         "teams": {},
     }
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Скрыть комнату", callback_data=f"hide_{code}")],
-        [InlineKeyboardButton(text="Начать бой", callback_data=f"start_battle_{code}")],
-        [InlineKeyboardButton(text="Выйти", callback_data=f"leave_{code}")],
+        [InlineKeyboardButton(text="🔒 Скрыть комнату", callback_data=f"hide_{code}")],
+        [InlineKeyboardButton(text="⚔️ Начать бой", callback_data=f"start_battle_{code}")],
+        [InlineKeyboardButton(text="🚪 Выйти", callback_data=f"leave_{code}")],
     ])
     mode_str = " (дружеский)" if is_friendly else ""
-    await callback.message.edit_text(f"Комната{mode_str}: <code>{code}</code>\nИгроков: 1/{max_players}", parse_mode="HTML", reply_markup=kb)
+    await callback.message.edit_text(f"🏠 Комната{mode_str}: <code>{code}</code>\nИгроков: 1/{max_players}", parse_mode="HTML", reply_markup=kb)
     await callback.answer()
 
 
@@ -752,7 +754,7 @@ async def cb_hide_room(callback: CallbackQuery):
     code = callback.data.replace("hide_", "")
     if code in ROOMS:
         ROOMS[code]["is_private"] = True
-        await callback.message.edit_text(callback.message.text + "\nСкрыто", parse_mode="HTML")
+        await callback.message.edit_text(callback.message.text + "\n🔒 Скрыто", parse_mode="HTML")
     await callback.answer()
 
 
@@ -778,11 +780,11 @@ async def process_code(message: Message, state: FSMContext):
     await state.clear()
     uid = str(message.from_user.id)
     if code not in ROOMS:
-        await message.answer("Комната не найдена.")
+        await message.answer("❌ Комната не найдена.")
         return
     room = ROOMS[code]
     if room["status"] != "waiting" or len(room["players"]) >= room["max_players"]:
-        await message.answer("Нельзя зайти.")
+        await message.answer("❌ Нельзя зайти.")
         return
     if uid in room["players"]:
         await message.answer("Ты уже тут.")
@@ -791,7 +793,7 @@ async def process_code(message: Message, state: FSMContext):
     if len(room["players"]) == room["max_players"]:
         await start_room_battle(code)
     else:
-        await message.answer(f"В комнате {code}. Игроков: {len(room['players'])}/{room['max_players']}.")
+        await message.answer(f"✅ В комнате {code}. Ждём ({len(room['players'])}/{room['max_players']}).")
 
 
 @battle_router.callback_query(F.data == "list_rooms")
@@ -804,7 +806,7 @@ async def cb_list_rooms(callback: CallbackQuery):
     await callback.message.edit_text(
         "\n".join(lines),
         parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Назад", callback_data="battle_menu")]]),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="battle_menu")]]),
     )
     await callback.answer()
 
@@ -813,22 +815,22 @@ async def cb_list_rooms(callback: CallbackQuery):
 async def cb_start_battle_manual(callback: CallbackQuery):
     code = callback.data.replace("start_battle_", "")
     if code in ROOMS and len(ROOMS[code]["players"]) >= 2:
-        await callback.message.edit_text("Бой начинается...")
+        await callback.message.edit_text("⚔️ Бой начинается...")
         await start_room_battle(code)
     else:
-        await callback.answer("Нужно минимум 2 игрока.", show_alert=True)
+        await callback.answer("Нужно минимум 2 игрока в комнате.", show_alert=True)
 
 
 def _pvp_action_kb(code: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="ББ", callback_data=f"pvp_shoot_ap_{code}"),
-            InlineKeyboardButton(text="БП", callback_data=f"pvp_shoot_apcr_{code}"),
+            InlineKeyboardButton(text="БП Голда", callback_data=f"pvp_shoot_apcr_{code}"),
             InlineKeyboardButton(text="ОФ", callback_data=f"pvp_shoot_he_{code}"),
         ],
         [
-            InlineKeyboardButton(text="Ромб", callback_data=f"pvp_stance_angled_{code}"),
-            InlineKeyboardButton(text="Укрытие", callback_data=f"pvp_stance_toggle_cover_{code}"),
+            InlineKeyboardButton(text="📐 Ромб", callback_data=f"pvp_stance_angled_{code}"),
+            InlineKeyboardButton(text="🛡 Укрытие", callback_data=f"pvp_stance_toggle_cover_{code}"),
         ],
     ])
 
@@ -839,7 +841,7 @@ async def start_room_battle(code: str):
     room["turn_index"] = 0
     room["reload"] = {p: 0 for p in room["players"]}
     room["stance"] = {p: "cover" for p in room["players"]}
-    text = "<b>PvP Бой начался</b>\n\n"
+    text = "⚔️ <b>PvP Бой начался</b>\n\n"
     for uid in room["players"]:
         tank_name = USERS.get(uid, {}).get("selected_tank", "FV215B 183")
         stats = TANKS_DB.get(tank_name, {"hp": 1800, "damage": 950, "pen": 300, "armor": 152, "reload": 18.5}).copy()
@@ -847,9 +849,9 @@ async def start_room_battle(code: str):
         room["max_hp"][uid] = stats["hp"]
         room["tank"][uid] = tank_name
         room["stats"][uid] = stats
-        text += f"<b>{get_display_name(uid)}</b> ({tank_name}, {stats['hp']} HP)\n"
+        text += f"👤 <b>{get_display_name(uid)}</b>, {tank_name} (HP: {stats['hp']})\n"
     first_uid = room["players"][0]
-    text += f"\nХодит: <b>{get_display_name(first_uid)}</b>"
+    text += f"\nХод игрока: <b>{get_display_name(first_uid)}</b>"
     for uid in room["players"]:
         try:
             kb = _pvp_action_kb(code) if uid == first_uid else None
@@ -881,8 +883,8 @@ async def cb_pvp_stance(callback: CallbackQuery):
     next_uid = room["players"][room["turn_index"]]
     await callback.answer(STANCE_LABELS.get(stance, stance))
     text = (
-        f"<b>{get_display_name(uid)}</b>: {STANCE_LABELS.get(stance, stance)}.\n\n"
-        f"Ходит: <b>{get_display_name(next_uid)}</b>"
+        f"🚜 <b>{get_display_name(uid)}</b> сменил позицию: <b>{STANCE_LABELS.get(stance, stance)}</b>.\n\n"
+        f"Следующий ход: <b>{get_display_name(next_uid)}</b>"
     )
     for p in room["players"]:
         try:
@@ -907,13 +909,13 @@ async def cb_pvp_shoot(callback: CallbackQuery):
     if ammo == "apcr":
         cons = USERS.get(uid, {}).setdefault("consumables", {"repair": 0, "adrenaline": 0, "gold_shells": 0})
         if cons.get("gold_shells", 0) <= 0:
-            await callback.answer("БП закончились.", show_alert=True)
+            await callback.answer("🔥 Голдовые снаряды закончились.", show_alert=True)
             return
     enemies = [p for p in room["players"] if p != uid]
     kb = InlineKeyboardMarkup(inline_keyboard=[])
     for enemy in enemies:
         kb.inline_keyboard.append([
-            InlineKeyboardButton(text=f"Цель: {get_display_name(enemy)}", callback_data=f"pvp_target_{code}_{enemy}_{ammo}")
+            InlineKeyboardButton(text=f"🎯 Цель: {get_display_name(enemy)}", callback_data=f"pvp_target_{code}_{enemy}_{ammo}")
         ])
     await callback.message.edit_text("Выбери цель:", reply_markup=kb)
     await callback.answer()
@@ -935,7 +937,7 @@ async def cb_pvp_target(callback: CallbackQuery):
     if ammo == "apcr":
         cons = USERS.get(uid, {}).setdefault("consumables", {"repair": 0, "adrenaline": 0, "gold_shells": 0})
         if cons.get("gold_shells", 0) <= 0:
-            await callback.answer("БП закончились.", show_alert=True)
+            await callback.answer("🔥 Голдовые снаряды закончились.", show_alert=True)
             return
         cons["gold_shells"] -= 1
 
@@ -949,12 +951,12 @@ async def cb_pvp_target(callback: CallbackQuery):
     room["hp"][target_id] -= damage
     rem_hp = max(0, room["hp"][target_id])
     text = (
-        f"<b>{get_display_name(uid)}</b> -> <b>{get_display_name(target_id)}</b>\n{msg}\n"
-        f"У {get_display_name(target_id)}: <b>{rem_hp}/{room['max_hp'][target_id]} HP</b>."
+        f"💥 <b>{get_display_name(uid)}</b> -> <b>{get_display_name(target_id)}</b>\n{msg}\n"
+        f"❤️ У {get_display_name(target_id)} осталось <b>{rem_hp}/{room['max_hp'][target_id]} HP</b>."
     )
 
     if room["hp"][target_id] <= 0:
-        text += f"\n\n<b>{get_display_name(target_id)}</b> уничтожен."
+        text += f"\n\n💀 <b>{get_display_name(target_id)}</b> уничтожен."
         room["players"].remove(target_id)
         if room["turn_index"] >= len(room["players"]):
             room["turn_index"] = 0
@@ -975,16 +977,16 @@ async def cb_pvp_target(callback: CallbackQuery):
                 USERS[winner]["event_tokens"] = USERS[winner].get("event_tokens", 0) + 3
             unlock_achievement(winner, "first_win")
             text += (
-                f"\n\n<b>Победитель: {get_display_name(winner)}</b>\n"
-                f"Золото: +{gold_reward} | Кредиты: +{credits_reward}"
+                f"\n\n🏆 <b>Победитель: {get_display_name(winner)}</b>\n"
+                f"🟡 +{gold_reward} Золота | ⚪ +{credits_reward} Кредитов"
             )
             save_users()
 
             kb_winner = InlineKeyboardMarkup(
-                inline_keyboard=[[InlineKeyboardButton(text="Добавить в друзья", callback_data=f"friend_req_{target_id}")]]
+                inline_keyboard=[[InlineKeyboardButton(text="🤝 Добавить в друзья", callback_data=f"friend_req_{target_id}")]]
             )
             kb_loser = InlineKeyboardMarkup(
-                inline_keyboard=[[InlineKeyboardButton(text="Добавить в друзья", callback_data=f"friend_req_{winner}")]]
+                inline_keyboard=[[InlineKeyboardButton(text="🤝 Добавить в друзья", callback_data=f"friend_req_{winner}")]]
             )
 
             try:
@@ -1004,7 +1006,7 @@ async def cb_pvp_target(callback: CallbackQuery):
 
     for p in room["players"]:
         try:
-            msg_text = text + f"\n\nХодит: <b>{get_display_name(next_uid)}</b>"
+            msg_text = text + f"\n\nСледующий ход: <b>{get_display_name(next_uid)}</b>"
             kb = _pvp_action_kb(code) if p == next_uid else None
             await bot.send_message(int(p), msg_text, parse_mode="HTML", reply_markup=kb)
         except Exception:

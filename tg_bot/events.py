@@ -87,7 +87,7 @@ async def _render_event(callback: CallbackQuery):
     for i, reward in enumerate(EVENT_REWARDS):
         is_claimed = reward["id"] in claimed
         prefix = "✅" if is_claimed else "▫️"
-        status = " (получено)" if is_claimed else f", {reward['cost']} 🎫"
+        status = " (получено)" if is_claimed else f" — {reward['cost']} 🎫"
         chain_text += f"{prefix} {i + 1}. {reward['name']}{status}\n"
         if i < len(EVENT_REWARDS) - 1:
             chain_text += "   ⬇️\n"
@@ -108,7 +108,7 @@ async def _render_event(callback: CallbackQuery):
         if len(available_to_claim) > 1:
             kb.inline_keyboard.append([
                 InlineKeyboardButton(
-                    text=f"🎁 Забрать награды №{available_to_claim[0]}-{available_to_claim[-1]}",
+                    text=f"🎁 Забрать награды №{available_to_claim[0]}–{available_to_claim[-1]}",
                     callback_data="event_claim_all",
                 )
             ])

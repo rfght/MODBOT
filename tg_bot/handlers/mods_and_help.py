@@ -17,9 +17,11 @@ from config import (
 from keyboards import (
     get_boosters_info_keyboard,
     get_feedback_keyboard,
+    get_font_info_keyboard,
     get_help_keyboard,
     get_lang_keyboard,
     get_main_keyboard,
+    get_medals_info_keyboard,
     get_misc_keyboard,
     get_mod_info_keyboard,
     get_mods_keyboard,
@@ -109,7 +111,11 @@ async def cb_mod_any(callback: CallbackQuery):
 
     await callback.message.answer(tr(uid, "version", ver=version))
     kb = None
-    if mod_key == "old_ui":
+    if mod_key == "old_font":
+        kb = get_font_info_keyboard()
+    elif mod_key == "old_medals":
+        kb = get_medals_info_keyboard()
+    elif mod_key == "old_ui":
         kb = get_mod_info_keyboard(uid)
     elif mod_key == "old_boosters":
         kb = get_boosters_info_keyboard()
@@ -282,7 +288,7 @@ async def receive_team_apply(message: Message, state: FSMContext):
     await state.clear()
     uid = str(message.from_user.id)
     user = message.from_user
-    header = f"<b>Анкета в команду</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n\n"
+    header = f"<b>📝 Анкета в команду</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n\n"
     if TARGET_CHAT_IDS:
         for chat_id in TARGET_CHAT_IDS:
             try:
@@ -304,7 +310,7 @@ async def cb_bug_fixed(callback: CallbackQuery):
         await bot.send_message(int(target_id), tr(target_id, "bug_report_fixed"))
     except Exception:
         pass
-    await callback.message.edit_text(callback.message.text + "\n\n<b>Статус: Исправлено</b>", parse_mode="HTML")
+    await callback.message.edit_text(callback.message.text + "\n\n✅ <b>Статус: Исправлено</b>", parse_mode="HTML")
     await callback.answer("Уведомлен!")
 
 
@@ -329,7 +335,7 @@ async def receive_appeal(message: Message, state: FSMContext):
     save_users()
     user = message.from_user
     header = (
-        f"<b>Заявка на разбан</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n"
+        f"<b>🔓 Заявка на разбан</b>\n{user.full_name} (@{user.username})\nID: <code>{user.id}</code>\n"
         f"Причина: {message.text}\n\n<i>Ответь реплаем на это сообщение, чтобы разбанить.</i>"
     )
     if TARGET_CHAT_IDS:
@@ -374,7 +380,7 @@ async def cb_help_any(callback: CallbackQuery):
     await callback.answer()
     key = f"{callback.data}_text"
     back_kb = InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="Назад", callback_data="back_to_help")]]
+        inline_keyboard=[[InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_help")]]
     )
     await callback.message.edit_text(tr(uid, key), parse_mode="HTML", reply_markup=back_kb)
 
@@ -411,7 +417,7 @@ async def cb_misc_any(callback: CallbackQuery):
         return
     await callback.answer()
     back_kb = InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="Назад", callback_data="back_to_misc")]]
+        inline_keyboard=[[InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_misc")]]
     )
     if callback.data == "misc_dev":
         await callback.message.edit_text(tr(uid, "dev_text"), parse_mode="HTML", reply_markup=back_kb)
@@ -426,7 +432,7 @@ async def cb_misc_any(callback: CallbackQuery):
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [InlineKeyboardButton(text=tr(uid, "apply_team_btn"), callback_data="apply_team")],
-                    [InlineKeyboardButton(text="Назад", callback_data="back_to_misc")],
+                    [InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_misc")],
                 ]
             ),
         )

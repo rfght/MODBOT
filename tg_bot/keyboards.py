@@ -30,12 +30,22 @@ def get_feedback_keyboard(user_id: str) -> ReplyKeyboardMarkup:
 def get_mods_keyboard(user_id: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Старый шрифт (v1.0)", callback_data="mod_old_font")],
-        [InlineKeyboardButton(text="Подробнее о шрифте", callback_data="mod_old_font_info")],
         [InlineKeyboardButton(text="Старые медали (v1.0)", callback_data="mod_old_medals")],
-        [InlineKeyboardButton(text="Подробнее о медалях", callback_data="mod_old_medals_info")],
         [InlineKeyboardButton(text="Старый UI ангара (v3.0)", callback_data="mod_old_ui")],
         [InlineKeyboardButton(text="Старые Бустеры (v1.0)", callback_data="mod_old_boosters")],
     ])
+
+
+def get_font_info_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="Подробнее", callback_data="mod_old_font_info")]]
+    )
+
+
+def get_medals_info_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="Подробнее", callback_data="mod_old_medals_info")]]
+    )
 
 
 def get_mod_info_keyboard(user_id: str) -> InlineKeyboardMarkup:
@@ -46,7 +56,7 @@ def get_mod_info_keyboard(user_id: str) -> InlineKeyboardMarkup:
 
 def get_boosters_info_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="Инструкция", callback_data="mod_old_boosters_info")]]
+        inline_keyboard=[[InlineKeyboardButton(text="📖 Инструкция", callback_data="mod_old_boosters_info")]]
     )
 
 
@@ -79,10 +89,10 @@ def get_misc_keyboard(user_id: str) -> InlineKeyboardMarkup:
 
 def get_lang_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Русский", callback_data="set_lang_ru")],
-        [InlineKeyboardButton(text="Беларуская", callback_data="set_lang_be")],
-        [InlineKeyboardButton(text="English", callback_data="set_lang_en")],
-        [InlineKeyboardButton(text="Назад", callback_data="back_to_misc")],
+        [InlineKeyboardButton(text="🇷🇺 Русский", callback_data="set_lang_ru")],
+        [InlineKeyboardButton(text="🇧🇾 Беларуская", callback_data="set_lang_be")],
+        [InlineKeyboardButton(text="🇬🇧 English", callback_data="set_lang_en")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_misc")],
     ])
 
 
@@ -107,7 +117,7 @@ async def generate_profile_text(uid: str) -> str:
         progress_text = "Максимальное звание"
 
     ach_text = (
-        tr(uid, "profile_achievements", list="\n".join([f"* {ACHIEVEMENTS.get(a, a)}" for a in data["achievements"]]))
+        tr(uid, "profile_achievements", list="\n".join([f"• {ACHIEVEMENTS.get(a, a)}" for a in data["achievements"]]))
         if data["achievements"]
         else tr(uid, "profile_no_achievements")
     )
@@ -118,7 +128,7 @@ async def generate_profile_text(uid: str) -> str:
     return (
         f"{tr(uid, 'profile_title')}\n{tr(uid, 'profile_nick', nick=data.get('nickname') or 'Не задан')}\n{tr(uid, 'profile_id', uid=uid)}\n\n"
         f"{tr(uid, 'profile_rank', rank=rank_name)}\n{tr(uid, 'profile_xp', gold=gold, credits=credits)}\n"
-        f"Контейнеров в хранилище: <b>{total_containers}</b>\n"
+        f"📦 Контейнеров в хранилище: <b>{total_containers}</b>\n"
         f"{tr(uid, 'profile_stats', battles=data.get('battles', 0), wins=data.get('wins', 0), losses=data.get('losses', 0), downloads=data['downloads'], ideas=data['ideas'], questions=data['questions'], bans=data['bans'])}\n"
         f"{tr(uid, 'profile_tank', tank=data.get('selected_tank', 'FV215B 183'))}\n{progress_text}\n\n{ach_text}"
     )
@@ -128,10 +138,10 @@ def get_profile_kb(uid: str) -> InlineKeyboardMarkup:
     data = USERS.get(uid, default_user_data())
     storage = data.get("storage", {})
     total_containers = sum(v for v in storage.values() if v > 0)
-    storage_label = f"Хранилище ({total_containers})" if total_containers else "Хранилище"
+    storage_label = f"📦 Хранилище ({total_containers})" if total_containers else "📦 Хранилище"
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Бои", callback_data="battle_menu")],
+        [InlineKeyboardButton(text="⚔️ Бои", callback_data="battle_menu")],
         [InlineKeyboardButton(text=tr(uid, "shop_btn"), callback_data="shop_menu"), InlineKeyboardButton(text=storage_label, callback_data="storage_menu")],
-        [InlineKeyboardButton(text="Ивент", callback_data="event_menu")],
+        [InlineKeyboardButton(text="🎉 Ивент", callback_data="event_menu")],
         [InlineKeyboardButton(text=tr(uid, "btn_friends"), callback_data="friends_menu"), InlineKeyboardButton(text=tr(uid, "btn_invite"), callback_data="invite_friend")],
     ])
