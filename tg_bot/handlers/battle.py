@@ -378,7 +378,7 @@ async def cb_battle_menu(callback: CallbackQuery, state: FSMContext):
         [InlineKeyboardButton(text=tr(uid, "battle_create"), callback_data="create_room")],
         [InlineKeyboardButton(text="🤝 Дружеский бой", callback_data="create_friendly_room")],
         [InlineKeyboardButton(text=tr(uid, "battle_join"), callback_data="join_by_code")],
-        [InlineKeyboardButton(text=tr(uid, "back"), callback_data="back_to_profile")],
+        [InlineKeyboardButton(text=tr(uid, "btn_back"), callback_data="back_to_profile")],
     ])
     await callback.message.edit_text("⚔️ <b>Режимы боя</b>\n\nВыбери тип сражения:", parse_mode="HTML", reply_markup=kb)
     await callback.answer()
