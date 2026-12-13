@@ -1117,7 +1117,7 @@ async def cb_cancel_room(callback: CallbackQuery):
 
 @battle_router.callback_query(F.data == "join_by_code")
 async def cb_join_by_code(callback: CallbackQuery, state: FSMContext):
-    await state.set_state(UserState.entering_room_code)
+    await state.set_state(UserState.entering_code)
     await callback.message.edit_text(
         "Введи 6-значный код комнаты:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Отмена", callback_data="battle_menu")]]),
@@ -1125,7 +1125,7 @@ async def cb_join_by_code(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
-@battle_router.message(UserState.entering_room_code)
+@battle_router.message(UserState.entering_code)
 async def msg_room_code(message: Message, state: FSMContext):
     code = message.text.strip().upper()
     uid = str(message.from_user.id)
