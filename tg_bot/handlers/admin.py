@@ -276,3 +276,37 @@ async def cmd_mystatus(message: Message):
         )
     text = f"{tr(uid, 'mystatus_title')}\n{until_text}\n{tr(uid, 'mystatus_reason', reason=info.get('reason', '?'))}"
     await message.answer(text)
+
+
+@admin_router.message(Command("commands"))
+async def cmd_commands_list(message: Message):
+    uid = str(message.from_user.id)
+    rank_id = USERS.get(uid, {}).get("rank_id", 1)
+    is_admin = message.from_user.id in ADMIN_IDS
+    lines = [
+        "<b>📜 Список команд бота</b>\n",
+        "<b>Основные команды:</b>",
+        "• <code>/start</code> — запуск бота и профиль",
+        "• <code>/cancel</code> — отмена текущего действия",
+        "• <code>/lang</code> — выбор языка (RU / BE / EN)",
+        "• <code>/mystatus</code> — проверить свой ранг и права",
+    ]
+    if is_admin or rank_id >= 18:
+        lines.extend([
+            "\n<b>Модерация и персонал:</b>",
+            "• <code>/ban &lt;id&gt; [время] [причина]</code> — выдать бан",
+            "• <code>/unban &lt;id&gt;</code> — снять бан",
+            "• <code>/banlist</code> — список активных банов",
+            "• <code>/staff</code> — список команды и модераторов",
+        ])
+    if is_admin:
+        lines.extend([
+            "\n<b>Администрирование:</b>",
+            "• <code>/setrank &lt;id&gt; &lt;rank_id&gt;</code> — выдать звание/ранг",
+            "• <code>/reply &lt;id&gt; &lt;текст&gt;</code> — ответить пользователю",
+            "• <code>/testgroup</code> — проверка отправки в чат логов",
+            "• <code>/check_event</code> — проверка статуса и ADMIN_IDS",
+            "• <code>/testevent</code> — тест ивента",
+            "• <code>/reset_event</code> — сброс ивента",
+        ])
+    await message.answer("\n".join(lines), parse_mode="HTML")

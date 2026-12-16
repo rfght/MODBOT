@@ -144,4 +144,5 @@ def get_profile_kb(uid: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=tr(uid, "shop_btn"), callback_data="shop_menu"), InlineKeyboardButton(text=storage_label, callback_data="storage_menu")],
         [InlineKeyboardButton(text="🎉 Ивент", callback_data="event_menu")],
         [InlineKeyboardButton(text=tr(uid, "btn_friends"), callback_data="friends_menu"), InlineKeyboardButton(text=tr(uid, "btn_invite"), callback_data="invite_friend")],
+        [InlineKeyboardButton(text="📜 Команды", callback_data="admin_commands_info")],
     ])

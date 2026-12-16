@@ -378,7 +378,7 @@ async def cb_battle_menu(callback: CallbackQuery, state: FSMContext):
         [InlineKeyboardButton(text=tr(uid, "battle_create"), callback_data="create_room")],
         [InlineKeyboardButton(text="🤝 Дружеский бой", callback_data="create_friendly_room")],
         [InlineKeyboardButton(text=tr(uid, "battle_join"), callback_data="join_by_code")],
-        [InlineKeyboardButton(text=tr(uid, "btn_back"), callback_data="back_to_profile")],
+        [InlineKeyboardButton(text=tr(uid, "back"), callback_data="back_to_profile")],
     ])
     await callback.message.edit_text("⚔️ <b>Режимы боя</b>\n\nВыбери тип сражения:", parse_mode="HTML", reply_markup=kb)
     await callback.answer()
@@ -1117,7 +1117,7 @@ async def cb_cancel_room(callback: CallbackQuery):
 
 @battle_router.callback_query(F.data == "join_by_code")
 async def cb_join_by_code(callback: CallbackQuery, state: FSMContext):
-    await state.set_state(UserState.entering_code)
+    await state.set_state(UserState.entering_room_code)
     await callback.message.edit_text(
         "Введи 6-значный код комнаты:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Отмена", callback_data="battle_menu")]]),
@@ -1125,7 +1125,7 @@ async def cb_join_by_code(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
-@battle_router.message(UserState.entering_code)
+@battle_router.message(UserState.entering_room_code)
 async def msg_room_code(message: Message, state: FSMContext):
     code = message.text.strip().upper()
     uid = str(message.from_user.id)

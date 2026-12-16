@@ -174,3 +174,33 @@ async def process_friend_msg(message: Message, state: FSMContext):
             "Не удалось отправить (возможно, пользователь заблокировал бота).",
             reply_markup=get_main_keyboard(uid),
         )
+
+
+@profile_router.callback_query(F.data == "admin_commands_info")
+async def cb_admin_commands_info(callback: CallbackQuery):
+    uid = str(callback.from_user.id)
+    rank_id = USERS.get(uid, {}).get("rank_id", 1)
+    is_admin = callback.from_user.id in ADMIN_IDS
+    lines = [
+        "<b>📜 Команды бота</b>\n",
+        "• <code>/start</code> — запуск и профиль",
+        "• <code>/cancel</code> — отмена действия",
+        "• <code>/lang</code> — смена языка",
+        "• <code>/mystatus</code> — твой ранг и доступ",
+    ]
+    if is_admin or rank_id >= 18:
+        lines.extend([
+            "• <code>/ban</code>, <code>/unban</code>, <code>/banlist</code> — баны",
+            "• <code>/staff</code> — состав команды",
+        ])
+    if is_admin:
+        lines.extend([
+            "• <code>/setrank</code> — выдача ранга",
+            "• <code>/reply</code> — ответ игроку",
+            "• <code>/testgroup</code>, <code>/check_event</code>, <code>/testevent</code>, <code>/reset_event</code> — тесты и ивент",
+        ])
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔙 Назад в профиль", callback_data="back_to_profile")]
+    ])
+    await callback.message.edit_text("\n".join(lines), parse_mode="HTML", reply_markup=kb)
+    await callback.answer()
