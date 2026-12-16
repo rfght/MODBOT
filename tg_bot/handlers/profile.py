@@ -1,14 +1,18 @@
+import logging
+
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from config import ALL_MENU_BUTTONS, USERS, bot, save_users
+from config import ADMIN_IDS, ALL_MENU_BUTTONS, USERS, bot, save_users
 from handlers.start import cmd_start
 from keyboards import generate_profile_text, get_main_keyboard, get_profile_kb
 from states import UserState
 from texts import LOCALES
 from utils import check_ban_and_block, get_display_name, tr
+
+logger = logging.getLogger(__name__)
 
 profile_router = Router()
 
@@ -37,24 +41,31 @@ async def cb_back_to_profile(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
     uid = str(callback.from_user.id)
     text = await generate_profile_text(uid)
-    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=get_profile_kb(uid))
+    try:
+        await callback.message.edit_text(text, parse_mode="HTML", reply_markup=get_profile_kb(uid))
+    except Exception as e:
+        logger.debug("back_to_profile edit_text failed: %s", e)
 
 
 @profile_router.callback_query(F.data == "invite_friend")
 async def cb_invite_friend(callback: CallbackQuery):
+    await callback.answer()
     uid = str(callback.from_user.id)
     bot_info = await bot.get_me()
     link = f"https://t.me/{bot_info.username}?start=ref_{uid}"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text=tr(uid, "btn_back"), callback_data="back_to_profile")]]
     )
-    await callback.message.edit_text(tr(uid, "invite_text", link=link), reply_markup=kb)
-    await callback.answer()
+    try:
+        await callback.message.edit_text(tr(uid, "invite_text", link=link), reply_markup=kb)
+    except Exception as e:
+        logger.debug("invite_friend edit_text failed: %s", e)
 
 
 @profile_router.callback_query(F.data == "friends_menu")
 async def cb_friends_menu(callback: CallbackQuery, state: FSMContext):
     await state.clear()
+    await callback.answer()
     uid = str(callback.from_user.id)
     data = USERS[uid]
     text = tr(uid, "friends_title")
@@ -75,8 +86,10 @@ async def cb_friends_menu(callback: CallbackQuery, state: FSMContext):
     else:
         text += tr(uid, "friends_empty")
     kb.inline_keyboard.append([InlineKeyboardButton(text=tr(uid, "btn_back"), callback_data="back_to_profile")])
-    await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
-    await callback.answer()
+    try:
+        await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+    except Exception as e:
+        logger.debug("friends_menu edit_text failed: %s", e)
 
 
 @profile_router.callback_query(F.data.startswith("friend_accept_"))
@@ -94,6 +107,8 @@ async def cb_friend_accept(callback: CallbackQuery, state: FSMContext):
             await bot.send_message(int(req_uid), f"✅ {get_display_name(uid)} принял твою заявку в друзья!")
         except Exception:
             pass
+    else:
+        await callback.answer()
     await cb_friends_menu(callback, state)
 
 
@@ -105,6 +120,8 @@ async def cb_friend_decline(callback: CallbackQuery, state: FSMContext):
         USERS[uid]["friend_requests"].remove(req_uid)
         save_users()
         await callback.answer(tr(uid, "friend_req_decline"), show_alert=True)
+    else:
+        await callback.answer()
     await cb_friends_menu(callback, state)
 
 
@@ -141,13 +158,13 @@ async def cb_friend_req(callback: CallbackQuery):
 @profile_router.callback_query(F.data.startswith("friend_msg_"))
 async def cb_friend_msg(callback: CallbackQuery, state: FSMContext):
     target_uid = callback.data.replace("friend_msg_", "")
+    await callback.answer()
     await state.set_state(UserState.awaiting_friend_msg)
     await state.update_data(friend_target=target_uid)
     await callback.message.answer(
         tr(str(callback.from_user.id), "friend_msg_prompt", name=get_display_name(target_uid)),
         parse_mode="HTML",
     )
-    await callback.answer()
 
 
 @profile_router.message(UserState.awaiting_friend_msg, ~F.text.in_(ALL_MENU_BUTTONS))
@@ -178,9 +195,13 @@ async def process_friend_msg(message: Message, state: FSMContext):
 
 @profile_router.callback_query(F.data == "admin_commands_info")
 async def cb_admin_commands_info(callback: CallbackQuery):
+    # Отвечаем на callback СРАЗУ, чтобы спиннер на кнопке исчез
+    await callback.answer()
+
     uid = str(callback.from_user.id)
     rank_id = USERS.get(uid, {}).get("rank_id", 1)
     is_admin = callback.from_user.id in ADMIN_IDS
+
     lines = [
         "<b>📜 Команды бота</b>\n",
         "• <code>/start</code> — запуск и профиль",
@@ -199,8 +220,13 @@ async def cb_admin_commands_info(callback: CallbackQuery):
             "• <code>/reply</code> — ответ игроку",
             "• <code>/testgroup</code>, <code>/check_event</code>, <code>/testevent</code>, <code>/reset_event</code> — тесты и ивент",
         ])
+
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🔙 Назад в профиль", callback_data="back_to_profile")]
     ])
-    await callback.message.edit_text("\n".join(lines), parse_mode="HTML", reply_markup=kb)
-    await callback.answer()
+
+    try:
+        await callback.message.edit_text("\n".join(lines), parse_mode="HTML", reply_markup=kb)
+    except Exception as e:
+        # TelegramBadRequest: message is not modified — это нормально, не ошибка
+        logger.debug("admin_commands_info edit_text failed: %s", e)
